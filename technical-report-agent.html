@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Technical Report — Invoice Bot: AI Agent Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #0a0f0d;
+    --bg-secondary: #0f1a15;
+    --bg-tertiary: #132a21;
+    --bg-card: #0f1f18;
+    --bg-code: #091410;
+    --accent: #5EC990;
+    --accent-dim: rgba(94, 201, 144, 0.15);
+    --accent-glow: rgba(94, 201, 144, 0.08);
+    --accent-border: rgba(94, 201, 144, 0.25);
+    --text-primary: #e8f0eb;
+    --text-secondary: #9cb3a5;
+    --text-muted: #5e7a6c;
+    --text-code: #b8d4c4;
+    --border: rgba(94, 201, 144, 0.12);
+    --danger: #e05c5c;
+    --warning: #e0b05c;
+    --info: #5ca8e0;
+    --sidebar-width: 280px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 32px;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 400;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Subtle background pattern */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 800px 600px at 20% 10%, rgba(94,201,144,0.03), transparent),
+      radial-gradient(ellipse 600px 400px at 80% 90%, rgba(94,201,144,0.02), transparent);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ===== SIDEBAR ===== */
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    width: var(--sidebar-width);
+    height: 100vh;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    z-index: 100;
+    padding: 32px 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent-border) transparent;
+  }
+
+  .sidebar::-webkit-scrollbar { width: 4px; }
+  .sidebar::-webkit-scrollbar-track { background: transparent; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--accent-border); border-radius: 2px; }
+
+  .sidebar-brand {
+    padding: 0 24px 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+
+  .sidebar-brand .label {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  .sidebar-brand .title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.3;
+  }
+
+  .sidebar-brand .subtitle {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  .sidebar nav { padding: 0 12px; }
+
+  .sidebar nav a {
+    display: block;
+    padding: 8px 12px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 400;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    border-left: 2px solid transparent;
+    margin-bottom: 2px;
+  }
+
+  .sidebar nav a:hover {
+    color: var(--accent);
+    background: var(--accent-glow);
+    border-left-color: var(--accent);
+  }
+
+  .sidebar nav a.section-number {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-right: 6px;
+  }
+
+  .nav-section-label {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 16px 12px 8px;
+  }
+
+  /* ===== MAIN CONTENT ===== */
+  .main {
+    margin-left: var(--sidebar-width);
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+  }
+
+  /* Hero Header */
+  .hero {
+    background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 50%, var(--bg-secondary) 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 80px 64px 60px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  }
+
+  .hero::after {
+    content: '';
+    position: absolute;
+    top: -200px; right: -100px;
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, rgba(94,201,144,0.06), transparent 70%);
+    pointer-events: none;
+  }
+
+  .hero .phase-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: var(--accent-dim);
+    padding: 6px 16px;
+    border-radius: 20px;
+    border: 1px solid var(--accent-border);
+    margin-bottom: 20px;
+  }
+
+  .hero h1 {
+    font-size: 42px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.15;
+    margin-bottom: 16px;
+    letter-spacing: -0.5px;
+  }
+
+  .hero h1 span { color: var(--accent); }
+
+  .hero .subtitle {
+    font-size: 17px;
+    color: var(--text-secondary);
+    font-weight: 300;
+    max-width: 680px;
+    line-height: 1.6;
+  }
+
+  .hero-meta {
+    display: flex;
+    gap: 32px;
+    margin-top: 32px;
+    flex-wrap: wrap;
+  }
+
+  .hero-meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .hero-meta-item .label {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .hero-meta-item .value {
+    font-size: 14px;
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  /* Sections */
+  .content {
+    max-width: 900px;
+    padding: 48px 64px 120px;
+  }
+
+  section {
+    margin-bottom: 64px;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: fadeInUp 0.6s ease forwards;
+  }
+
+  section:nth-child(1) { animation-delay: 0.1s; }
+  section:nth-child(2) { animation-delay: 0.15s; }
+  section:nth-child(3) { animation-delay: 0.2s; }
+
+  @keyframes fadeInUp {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  h2 {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+    letter-spacing: -0.3px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  h2 .section-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent);
+    background: var(--accent-dim);
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--accent-border);
+  }
+
+  .section-divider {
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent-border), transparent);
+    margin: 12px 0 28px;
+  }
+
+  h3 {
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 32px 0 12px;
+  }
+
+  h4 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+    margin: 24px 0 8px;
+    letter-spacing: 0.2px;
+  }
+
+  p {
+    font-size: 15px;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+    line-height: 1.75;
+  }
+
+  strong { color: var(--text-primary); font-weight: 600; }
+
+  ul, ol {
+    padding-left: 20px;
+    margin-bottom: 16px;
+  }
+
+  li {
+    font-size: 15px;
+    color: var(--text-secondary);
+    line-height: 1.75;
+    margin-bottom: 6px;
+  }
+
+  li strong { color: var(--text-primary); }
+
+  /* Code blocks */
+  pre {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 24px;
+    overflow-x: auto;
+    margin: 16px 0 24px;
+    position: relative;
+  }
+
+  pre::before {
+    content: attr(data-lang);
+    position: absolute;
+    top: 8px; right: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-code);
+  }
+
+  p code, li code {
+    background: var(--accent-dim);
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 13px;
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+  }
+
+  /* Syntax highlighting classes */
+  .kw { color: #c792ea; }    /* keyword */
+  .fn { color: #82aaff; }    /* function */
+  .st { color: #c3e88d; }    /* string */
+  .cm { color: #546e7a; font-style: italic; }  /* comment */
+  .nu { color: #f78c6c; }    /* number */
+  .op { color: #89ddff; }    /* operator */
+  .dc { color: #ffcb6b; }    /* decorator/class */
+  .bi { color: #f07178; }    /* builtin */
+  .pr { color: #e0e0e0; }    /* plain */
+
+  /* Cards */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px 28px;
+    margin: 20px 0;
+  }
+
+  .card.accent {
+    border-left: 3px solid var(--accent);
+  }
+
+  .card.info {
+    border-left: 3px solid var(--info);
+  }
+
+  .card.warning {
+    border-left: 3px solid var(--warning);
+  }
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title .icon {
+    font-size: 16px;
+  }
+
+  /* Tables */
+  .table-wrapper {
+    overflow-x: auto;
+    margin: 16px 0 24px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  thead {
+    background: var(--bg-tertiary);
+  }
+
+  th {
+    text-align: left;
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    border-bottom: 2px solid var(--accent-border);
+  }
+
+  td {
+    padding: 12px 16px;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tr:hover td { background: var(--accent-glow); }
+
+  td:first-child { color: var(--text-primary); font-weight: 500; }
+
+  /* Diagram */
+  .diagram {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 32px;
+    margin: 24px 0;
+    text-align: center;
+    overflow-x: auto;
+  }
+
+  .diagram pre {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    display: inline-block;
+    text-align: left;
+  }
+
+  .diagram pre::before { display: none; }
+
+  .diagram code {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-code);
+  }
+
+  /* Flowchart */
+  .flow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    margin: 24px 0;
+  }
+
+  .flow-step {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 28px;
+    text-align: center;
+    min-width: 300px;
+    font-size: 14px;
+    color: var(--text-primary);
+    font-weight: 500;
+    position: relative;
+  }
+
+  .flow-step.highlight {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+
+  .flow-step.decision {
+    border-color: var(--warning);
+    background: rgba(224, 176, 92, 0.1);
+    color: var(--warning);
+    border-radius: 8px;
+    transform: rotate(0deg);
+  }
+
+  .flow-arrow {
+    color: var(--accent);
+    font-size: 20px;
+    line-height: 1;
+    padding: 4px 0;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .flow-arrow-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .flow-branch {
+    display: flex;
+    gap: 40px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .flow-branch-arm {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .flow-branch-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 4px 0;
+  }
+
+  .flow-branch-label.yes { color: var(--accent); }
+  .flow-branch-label.no { color: var(--danger); }
+
+  /* Stat cards */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin: 24px 0;
+  }
+
+  .stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+  }
+
+  .stat-card .value {
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: 'JetBrains Mono', monospace;
+    line-height: 1.2;
+  }
+
+  .stat-card .label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    letter-spacing: 0.5px;
+  }
+
+  /* Badge */
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 12px;
+    letter-spacing: 0.5px;
+  }
+
+  .badge.green {
+    background: rgba(94, 201, 144, 0.15);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+  }
+
+  .badge.red {
+    background: rgba(224, 92, 92, 0.15);
+    color: var(--danger);
+    border: 1px solid rgba(224, 92, 92, 0.25);
+  }
+
+  .badge.blue {
+    background: rgba(92, 168, 224, 0.15);
+    color: var(--info);
+    border: 1px solid rgba(92, 168, 224, 0.25);
+  }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .sidebar { display: none; }
+    .main { margin-left: 0; }
+    .hero { padding: 48px 24px 40px; }
+    .hero h1 { font-size: 28px; }
+    .content { padding: 32px 24px 80px; }
+    .flow-step { min-width: 220px; padding: 12px 16px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== SIDEBAR ===== -->
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <div class="label">Phase 2</div>
+    <div class="title">Invoice Bot</div>
+    <div class="subtitle">AI Agent Technical Report</div>
+  </div>
+  <nav>
+    <div class="nav-section-label">Report Sections</div>
+    <a href="#executive-summary"><span class="section-number">01</span> Executive Summary</a>
+    <a href="#architecture"><span class="section-number">02</span> Architecture Overview</a>
+    <a href="#agent-layer"><span class="section-number">03</span> The AI Agent Layer</a>
+    <a href="#simplified-bot"><span class="section-number">04</span> The Simplified Bot</a>
+    <a href="#comparison"><span class="section-number">05</span> ConversationHandler vs Agent</a>
+    <a href="#tool-use"><span class="section-number">06</span> How Tool Use Works</a>
+    <a href="#new-concepts"><span class="section-number">07</span> New Concepts Introduced</a>
+    <a href="#unchanged"><span class="section-number">08</span> Module Reference</a>
+    <a href="#cost-analysis"><span class="section-number">09</span> Cost Analysis</a>
+    <a href="#future"><span class="section-number">10</span> Future Enhancements</a>
+    <a href="#takeaways"><span class="section-number">11</span> Key Takeaways</a>
+    <div class="nav-section-label">Reference</div>
+    <a href="#file-structure">File Structure</a>
+    <a href="#dependencies">Dependencies</a>
+  </nav>
+</aside>
+
+<!-- ===== MAIN ===== -->
+<div class="main">
+
+  <!-- Hero -->
+  <header class="hero">
+    <div class="phase-badge">Phase 2 -- AI Agent Migration</div>
+    <h1>Invoice Bot:<br><span>AI Agent Architecture</span></h1>
+    <p class="subtitle">
+      A technical deep-dive into replacing rigid ConversationHandler state machines with a Claude-powered AI agent that uses tool calling to handle invoice generation, client management, and email delivery through natural language.
+    </p>
+    <div class="hero-meta">
+      <div class="hero-meta-item">
+        <span class="label">Author</span>
+        <span class="value">Sebastian Dakey</span>
+      </div>
+      <div class="hero-meta-item">
+        <span class="label">Date</span>
+        <span class="value">March 2026</span>
+      </div>
+      <div class="hero-meta-item">
+        <span class="label">LLM</span>
+        <span class="value">Claude Sonnet 4.5</span>
+      </div>
+      <div class="hero-meta-item">
+        <span class="label">Stack</span>
+        <span class="value">Python / Telegram / Anthropic API</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Content -->
+  <div class="content">
+
+    <!-- ===== 1. EXECUTIVE SUMMARY ===== -->
+    <section id="executive-summary">
+      <h2><span class="section-num">01</span> Executive Summary</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The Invoice Bot has undergone a fundamental architectural shift. The original implementation relied on
+        <strong>python-telegram-bot's ConversationHandler</strong> -- a finite state machine that forced users through
+        rigid, step-by-step command sequences. Phase 2 replaces this entire interaction model with a
+        <strong>Claude-powered AI agent</strong> that understands natural language and decides which actions to take
+        autonomously using the <strong>Anthropic tool-use protocol</strong>.
+      </p>
+
+      <div class="card accent">
+        <div class="card-title">The Core Change</div>
+        <p style="margin-bottom:0;">
+          Instead of the user navigating a tree of menus and prompts, the user simply <em>describes what they want</em>
+          in plain English. Claude interprets the request, calls the appropriate tools (list clients, generate invoice,
+          send email), and responds conversationally. The bot went from <strong>~350 lines with 11 states</strong>
+          to <strong>~74 lines with a single message handler</strong>.
+        </p>
+      </div>
+
+      <h3>Why the AI Agent Approach?</h3>
+      <ul>
+        <li><strong>Natural interaction:</strong> Users say "Invoice Holy Cross for March Masses, 1 unit at 240 pounds" instead of stepping through 6 sequential prompts.</li>
+        <li><strong>Flexibility:</strong> The agent handles partial information, asks clarifying questions, and adapts to any conversation flow.</li>
+        <li><strong>Maintainability:</strong> Adding new capabilities means adding a tool definition -- no rewiring state machines.</li>
+        <li><strong>Error recovery:</strong> The LLM gracefully handles typos, ambiguous client names, and missing fields instead of crashing or restarting the flow.</li>
+      </ul>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="value">79%</div>
+          <div class="label">Code Reduction (bot.py)</div>
+        </div>
+        <div class="stat-card">
+          <div class="value">11 &rarr; 0</div>
+          <div class="label">Conversation States</div>
+        </div>
+        <div class="stat-card">
+          <div class="value">15 &rarr; 3</div>
+          <div class="label">Handler Functions</div>
+        </div>
+        <div class="stat-card">
+          <div class="value">11</div>
+          <div class="label">Agent Tools</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 2. ARCHITECTURE OVERVIEW ===== -->
+    <section id="architecture">
+      <h2><span class="section-num">02</span> Architecture Overview</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The new architecture introduces a dedicated <strong>agent layer</strong> (<code>agent.py</code>) that sits
+        between the Telegram bot and the existing business logic modules. This layer manages conversation context,
+        communicates with the Claude API, and orchestrates tool execution.
+      </p>
+
+      <div class="diagram">
+<pre><code>
+<span class="cm">                      INVOICE BOT -- AI AGENT ARCHITECTURE</span>
+
+  <span class="dc">+------------------+</span>       <span class="dc">+------------------+</span>       <span class="dc">+-------------------+</span>
+  <span class="dc">|</span>   <span class="st">Telegram User</span>   <span class="dc">|</span>       <span class="dc">|</span>    <span class="fn">bot.py</span>        <span class="dc">|</span>       <span class="dc">|</span>    <span class="fn">agent.py</span>        <span class="dc">|</span>
+  <span class="dc">|</span>                  <span class="dc">|</span><span class="op"> ----&gt; </span><span class="dc">|</span>                  <span class="dc">|</span><span class="op"> ----&gt; </span><span class="dc">|</span>                   <span class="dc">|</span>
+  <span class="dc">|</span>  Natural language <span class="dc">|</span>       <span class="dc">|</span> handle_message() <span class="dc">|</span>       <span class="dc">|</span> process_message()  <span class="dc">|</span>
+  <span class="dc">+------------------+</span>       <span class="dc">+------------------+</span>       <span class="dc">+-------------------+</span>
+                                                               <span class="op">|</span>            <span class="op">^</span>
+                                                               <span class="op">|</span>            <span class="op">|</span>
+                                                               <span class="op">v</span>            <span class="op">|</span>
+                                                        <span class="dc">+-------------------+</span>
+                                                        <span class="dc">|</span>  <span class="kw">Claude Sonnet 4.5</span> <span class="dc">|</span>
+                                                        <span class="dc">|</span>   (Anthropic API)  <span class="dc">|</span>
+                                                        <span class="dc">|</span>                   <span class="dc">|</span>
+                                                        <span class="dc">|</span> System Prompt      <span class="dc">|</span>
+                                                        <span class="dc">|</span> + Tool Definitions  <span class="dc">|</span>
+                                                        <span class="dc">|</span> + Message History   <span class="dc">|</span>
+                                                        <span class="dc">+-------------------+</span>
+                                                               <span class="op">|</span>
+                                                     <span class="cm">tool_use response</span>
+                                                               <span class="op">|</span>
+                                      <span class="op">+------------------+------------------+</span>
+                                      <span class="op">|</span>                  <span class="op">|</span>                  <span class="op">|</span>
+                                      <span class="op">v</span>                  <span class="op">v</span>                  <span class="op">v</span>
+                              <span class="dc">+-------------+</span>  <span class="dc">+---------------+</span>  <span class="dc">+-------------+</span>
+                              <span class="dc">|</span> <span class="fn">clients.json</span><span class="dc">|</span>  <span class="dc">|</span><span class="fn">invoice_gen.py</span> <span class="dc">|</span>  <span class="dc">|</span><span class="fn">email_send.py</span><span class="dc">|</span>
+                              <span class="dc">|</span>             <span class="dc">|</span>  <span class="dc">|</span>               <span class="dc">|</span>  <span class="dc">|</span>             <span class="dc">|</span>
+                              <span class="dc">|</span> list/get/add <span class="dc">|</span>  <span class="dc">|</span>  Jinja2 + PDF  <span class="dc">|</span>  <span class="dc">|</span>    SMTP      <span class="dc">|</span>
+                              <span class="dc">+-------------+</span>  <span class="dc">+---------------+</span>  <span class="dc">+-------------+</span>
+</code></pre>
+      </div>
+
+      <h3>Message Flow</h3>
+      <ol>
+        <li><strong>User sends a Telegram message</strong> -- any natural language text like "Invoice holy cross for piano tuning, 2 hours at 50 pounds."</li>
+        <li><strong>bot.py receives the update</strong> -- the <code>handle_message</code> function extracts the chat ID and text, then calls <code>agent.process_message()</code>.</li>
+        <li><strong>agent.py appends the message to conversation history</strong> and sends the full history (with system prompt and tool definitions) to the Claude API.</li>
+        <li><strong>Claude analyzes the request</strong> and decides whether to respond with text or invoke one or more tools.</li>
+        <li><strong>If Claude requests a tool call</strong>, <code>_execute_tool()</code> dispatches to the appropriate function (e.g., <code>generate_invoice()</code>), captures the result, and feeds it back to Claude in a follow-up API call.</li>
+        <li><strong>Steps 4-5 loop</strong> until Claude produces a final text response (<code>stop_reason == "end_turn"</code>).</li>
+        <li><strong>bot.py receives a list of <code>AgentResponse</code> objects</strong> containing text messages and/or file paths, and sends them to the Telegram user.</li>
+      </ol>
+    </section>
+
+    <!-- ===== 3. THE AI AGENT LAYER ===== -->
+    <section id="agent-layer">
+      <h2><span class="section-num">03</span> The AI Agent Layer</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The <code>agent.py</code> module (232 lines) is the heart of the new architecture. It encapsulates all
+        AI logic: the system prompt, tool definitions, conversation history management, and the tool-use execution loop.
+      </p>
+
+      <h3>System Prompt Design</h3>
+      <p>
+        The system prompt establishes the agent's identity, constraints, and behavioral rules. Each rule serves
+        a specific purpose:
+      </p>
+
+      <pre data-lang="python"><code><span class="dc">SYSTEM_PROMPT</span> <span class="op">=</span> <span class="st">"""\
+You are an invoice assistant for a Telegram bot. You help users
+generate PDF invoices, manage clients, and track invoice history.
+
+Rules:
+- Always confirm with the user before calling generate_invoice,
+  duplicate_invoice, send_invoice_email, resend_invoice, or
+  delete_client. Present a clear summary and ask "Shall I go ahead?"
+- If the user's request is missing required info (client,
+  description, quantity, or unit price), ask for the missing details.
+- Invoices can have multiple line items — ask if the user wants
+  to add more items before generating.
+- Use list_clients to look up available client keys when the
+  user mentions a client by name.
+- When referring to money, use the £ symbol.
+- After generating an invoice, ask if the user wants to email
+  it to the client.
+- When adding or editing a client, confirm the details before saving.
+- Use list_invoices to look up past invoices when the user
+  mentions a client or date.
+- Keep responses concise — this is a chat interface.
+"""</span></code></pre>
+
+      <div class="card accent">
+        <div class="card-title">Why Each Rule Matters</div>
+        <ul>
+          <li><strong>Confirmation before actions:</strong> Prevents accidental invoice generation or emails. The agent shows a summary and waits for explicit approval.</li>
+          <li><strong>Ask for missing info:</strong> Instead of failing, the agent naturally asks "What's the unit price?" -- mimicking the old step-by-step flow but conversationally.</li>
+          <li><strong>Use list_clients for lookup:</strong> When a user says "Holy Cross," the agent calls <code>list_clients</code> to resolve the correct key rather than guessing.</li>
+          <li><strong>Pound symbol for money:</strong> Ensures consistent currency formatting in chat responses.</li>
+          <li><strong>Concise responses:</strong> Prevents the LLM from generating walls of text in a mobile chat context.</li>
+          <li><strong>Offer email after generation:</strong> Drives the natural workflow: generate then optionally send.</li>
+          <li><strong>Confirm before adding clients:</strong> Prevents typos from creating permanent database entries.</li>
+        </ul>
+      </div>
+
+      <h3>Tool Definitions</h3>
+      <p>
+        Eleven tools are exposed to Claude, each defined with a name, description, and JSON Schema for its input parameters.
+        Claude uses these descriptions to decide <em>when</em> and <em>how</em> to call each tool.
+      </p>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Tool</th>
+              <th>Purpose</th>
+              <th>Parameters</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-left: 3px solid var(--accent);">
+              <td colspan="3" style="font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;color:var(--text-muted);padding:8px 12px;">Client Management</td>
+            </tr>
+            <tr>
+              <td><code>list_clients</code></td>
+              <td>Returns all clients with keys, names, emails, and addresses</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td><code>get_client</code></td>
+              <td>Fetches details for a single client by key</td>
+              <td><code>client_key</code> (required)</td>
+            </tr>
+            <tr>
+              <td><code>add_client</code></td>
+              <td>Adds a new client to the JSON database</td>
+              <td><code>key</code>, <code>name</code>, <code>address</code> (required); <code>email</code>, <code>cc</code> (optional)</td>
+            </tr>
+            <tr>
+              <td><code>edit_client</code></td>
+              <td>Updates one or more fields of an existing client</td>
+              <td><code>key</code> (required); <code>name</code>, <code>address</code>, <code>email</code>, <code>cc</code> (optional — only provided fields are changed)</td>
+            </tr>
+            <tr>
+              <td><code>delete_client</code></td>
+              <td>Permanently removes a client from the database</td>
+              <td><code>key</code> (required)</td>
+            </tr>
+            <tr style="border-left: 3px solid var(--accent);">
+              <td colspan="3" style="font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;color:var(--text-muted);padding:8px 12px;">Invoice Generation</td>
+            </tr>
+            <tr>
+              <td><code>generate_invoice</code></td>
+              <td>Creates a multi-item PDF invoice via Playwright; saves to <code>invoices.json</code> and sends PDF to Telegram</td>
+              <td><code>client_key</code> (required); <code>items</code> array (required) — each item: <code>{description, quantity, unit_price}</code></td>
+            </tr>
+            <tr>
+              <td><code>duplicate_invoice</code></td>
+              <td>Regenerates a previous invoice with today's date and a new sequential number</td>
+              <td><code>invoice_number</code> (required, e.g. <code>INV-2026-003</code>)</td>
+            </tr>
+            <tr style="border-left: 3px solid var(--accent);">
+              <td colspan="3" style="font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;color:var(--text-muted);padding:8px 12px;">Email</td>
+            </tr>
+            <tr>
+              <td><code>send_invoice_email</code></td>
+              <td>Emails the most recently generated invoice; returns <code>{success, error}</code> dict — never crashes the bot on SMTP failure</td>
+              <td>None (uses <code>_last_invoice</code> cache)</td>
+            </tr>
+            <tr>
+              <td><code>resend_invoice</code></td>
+              <td>Re-emails a historical invoice by number</td>
+              <td><code>invoice_number</code> (required)</td>
+            </tr>
+            <tr style="border-left: 3px solid var(--accent);">
+              <td colspan="3" style="font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;color:var(--text-muted);padding:8px 12px;">Invoice History</td>
+            </tr>
+            <tr>
+              <td><code>list_invoices</code></td>
+              <td>Returns recent invoices with number, client, total, date, and emailed status</td>
+              <td><code>client_key</code> (optional filter); <code>limit</code> (default 10)</td>
+            </tr>
+            <tr>
+              <td><code>get_invoice</code></td>
+              <td>Retrieves a specific invoice by number and sends its PDF to Telegram</td>
+              <td><code>invoice_number</code> (required)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title">PDF Delivery — <code>_PDF_RESPONSE_TOOLS</code></div>
+        <p>
+          Three tools trigger sending the invoice PDF back to Telegram: <code>generate_invoice</code>,
+          <code>duplicate_invoice</code>, and <code>get_invoice</code>. Rather than each tool handler
+          independently triggering a send, a module-level set <code>_PDF_RESPONSE_TOOLS = {"generate_invoice",
+          "duplicate_invoice", "get_invoice"}</code> is checked after any tool call — keeping the delivery
+          logic in one place.
+        </p>
+      </div>
+
+      <h3>The AgentResponse Dataclass</h3>
+      <p>
+        A simple dataclass that standardizes what the agent returns to the bot layer. A single agent call can
+        produce <strong>multiple responses</strong> -- for example, a PDF file followed by a text message.
+      </p>
+
+      <pre data-lang="python"><code><span class="op">@</span><span class="dc">dataclass</span>
+<span class="kw">class</span> <span class="dc">AgentResponse</span>:
+    <span class="pr">text</span>: <span class="bi">str</span> <span class="op">|</span> <span class="bi">None</span> <span class="op">=</span> <span class="bi">None</span>
+    <span class="pr">file_path</span>: <span class="bi">str</span> <span class="op">|</span> <span class="bi">None</span> <span class="op">=</span> <span class="bi">None</span>
+    <span class="pr">file_caption</span>: <span class="bi">str</span> <span class="op">|</span> <span class="bi">None</span> <span class="op">=</span> <span class="bi">None</span></code></pre>
+
+      <p>
+        The bot iterates over the returned list and sends each item appropriately -- documents via
+        <code>send_document</code> and text via <code>reply_text</code>.
+      </p>
+
+      <h3>Conversation History Management</h3>
+      <p>
+        Two module-level dictionaries maintain state across messages:
+      </p>
+
+      <pre data-lang="python"><code><span class="cm"># Per-chat conversation histories</span>
+<span class="pr">_histories</span>: <span class="bi">dict</span>[<span class="bi">int</span>, <span class="bi">list</span>[<span class="bi">dict</span>]] <span class="op">=</span> {}
+<span class="cm"># Store the last invoice result per chat for emailing</span>
+<span class="pr">_last_invoice</span>: <span class="bi">dict</span>[<span class="bi">int</span>, <span class="bi">dict</span>] <span class="op">=</span> {}</code></pre>
+
+      <ul>
+        <li><strong><code>_histories</code></strong> maps each Telegram chat ID to its full conversation history (user messages, assistant responses, and tool results). This gives Claude the context to follow multi-turn conversations.</li>
+        <li><strong><code>_last_invoice</code></strong> caches the most recent invoice generation result per chat, so <code>send_invoice_email</code> can be called without parameters.</li>
+        <li><strong><code>reset_conversation()</code></strong> clears both dictionaries for a given chat ID, providing a clean slate via the <code>/reset</code> command.</li>
+      </ul>
+
+      <h3>The Tool Execution Loop</h3>
+      <p>
+        The <code>process_message()</code> function implements the agentic loop -- the core pattern that makes
+        this an <em>agent</em> rather than a simple chatbot:
+      </p>
+
+      <pre data-lang="python"><code><span class="kw">async def</span> <span class="fn">process_message</span>(<span class="pr">chat_id</span>: <span class="bi">int</span>, <span class="pr">text</span>: <span class="bi">str</span>) <span class="op">-&gt;</span> <span class="bi">list</span>[<span class="dc">AgentResponse</span>]:
+    <span class="cm"># 1. Create Anthropic client</span>
+    <span class="pr">client</span> <span class="op">=</span> <span class="fn">anthropic.Anthropic</span>(<span class="pr">api_key</span><span class="op">=</span><span class="fn">os.getenv</span>(<span class="st">"ANTHROPIC_API_KEY"</span>))
+
+    <span class="cm"># 2. Append user message to history</span>
+    <span class="pr">_histories</span>[<span class="pr">chat_id</span>].<span class="fn">append</span>({<span class="st">"role"</span>: <span class="st">"user"</span>, <span class="st">"content"</span>: <span class="pr">text</span>})
+
+    <span class="cm"># 3. Enter the agentic loop</span>
+    <span class="kw">while</span> <span class="bi">True</span>:
+        <span class="pr">response</span> <span class="op">=</span> <span class="pr">client</span>.<span class="pr">messages</span>.<span class="fn">create</span>(
+            <span class="pr">model</span><span class="op">=</span><span class="st">"claude-sonnet-4-5"</span>,
+            <span class="pr">system</span><span class="op">=</span><span class="dc">SYSTEM_PROMPT</span>,
+            <span class="pr">tools</span><span class="op">=</span><span class="dc">TOOLS</span>,
+            <span class="pr">messages</span><span class="op">=</span><span class="pr">_histories</span>[<span class="pr">chat_id</span>],
+        )
+
+        <span class="cm"># 4. Save assistant response to history</span>
+        <span class="pr">_histories</span>[<span class="pr">chat_id</span>].<span class="fn">append</span>({
+            <span class="st">"role"</span>: <span class="st">"assistant"</span>,
+            <span class="st">"content"</span>: <span class="pr">response</span>.<span class="pr">content</span>
+        })
+
+        <span class="cm"># 5a. If Claude is done talking, extract text and break</span>
+        <span class="kw">if</span> <span class="pr">response</span>.<span class="pr">stop_reason</span> <span class="op">==</span> <span class="st">"end_turn"</span>:
+            <span class="kw">for</span> <span class="pr">block</span> <span class="kw">in</span> <span class="pr">response</span>.<span class="pr">content</span>:
+                <span class="kw">if</span> <span class="fn">hasattr</span>(<span class="pr">block</span>, <span class="st">"text"</span>):
+                    <span class="pr">responses</span>.<span class="fn">append</span>(<span class="dc">AgentResponse</span>(<span class="pr">text</span><span class="op">=</span><span class="pr">block</span>.<span class="pr">text</span>))
+            <span class="kw">break</span>
+
+        <span class="cm"># 5b. If Claude wants to use tools, execute them</span>
+        <span class="pr">tool_results</span> <span class="op">=</span> []
+        <span class="kw">for</span> <span class="pr">block</span> <span class="kw">in</span> <span class="pr">response</span>.<span class="pr">content</span>:
+            <span class="kw">if</span> <span class="pr">block</span>.<span class="pr">type</span> <span class="op">==</span> <span class="st">"tool_use"</span>:
+                <span class="pr">result</span> <span class="op">=</span> <span class="fn">_execute_tool</span>(<span class="pr">block</span>.<span class="pr">name</span>, <span class="pr">block</span>.<span class="pr">input</span>, <span class="pr">chat_id</span>)
+                <span class="pr">tool_results</span>.<span class="fn">append</span>({
+                    <span class="st">"type"</span>: <span class="st">"tool_result"</span>,
+                    <span class="st">"tool_use_id"</span>: <span class="pr">block</span>.<span class="pr">id</span>,
+                    <span class="st">"content"</span>: <span class="pr">result</span>,
+                })
+
+        <span class="cm"># 6. Feed tool results back and loop</span>
+        <span class="pr">_histories</span>[<span class="pr">chat_id</span>].<span class="fn">append</span>({
+            <span class="st">"role"</span>: <span class="st">"user"</span>,
+            <span class="st">"content"</span>: <span class="pr">tool_results</span>
+        })
+
+    <span class="kw">return</span> <span class="pr">responses</span></code></pre>
+
+      <h3>The _execute_tool Dispatcher</h3>
+      <p>
+        The <code>_execute_tool</code> function is a simple dispatch mechanism that maps tool names to existing
+        functions. It receives the tool name and input from Claude, executes the appropriate function, and returns
+        a JSON string result. This is where the agent layer connects to the <strong>unchanged business logic</strong>
+        in <code>invoice_generator.py</code> and <code>email_sender.py</code>.
+      </p>
+
+      <pre data-lang="python"><code><span class="kw">def</span> <span class="fn">_execute_tool</span>(<span class="pr">name</span>: <span class="bi">str</span>, <span class="pr">input_data</span>: <span class="bi">dict</span>, <span class="pr">chat_id</span>: <span class="bi">int</span>) <span class="op">-&gt;</span> <span class="bi">str</span>:
+    <span class="kw">if</span> <span class="pr">name</span> <span class="op">==</span> <span class="st">"list_clients"</span>:
+        <span class="pr">clients</span> <span class="op">=</span> <span class="fn">load_clients</span>()
+        <span class="kw">return</span> <span class="pr">json</span>.<span class="fn">dumps</span>(<span class="pr">clients</span>, <span class="pr">indent</span><span class="op">=</span><span class="nu">2</span>)
+
+    <span class="kw">elif</span> <span class="pr">name</span> <span class="op">==</span> <span class="st">"generate_invoice"</span>:
+        <span class="pr">result</span> <span class="op">=</span> <span class="fn">generate_invoice</span>(<span class="op">...</span>)
+        <span class="pr">_last_invoice</span>[<span class="pr">chat_id</span>] <span class="op">=</span> <span class="pr">result</span>  <span class="cm"># cache for emailing</span>
+        <span class="kw">return</span> <span class="pr">json</span>.<span class="fn">dumps</span>({<span class="st">"result"</span>: <span class="st">"Invoice generated"</span>, <span class="op">...</span>})
+
+    <span class="kw">elif</span> <span class="pr">name</span> <span class="op">==</span> <span class="st">"send_invoice_email"</span>:
+        <span class="fn">send_invoice_email</span>(<span class="pr">_last_invoice</span>[<span class="pr">chat_id</span>])
+        <span class="kw">return</span> <span class="pr">json</span>.<span class="fn">dumps</span>({<span class="st">"result"</span>: <span class="st">"Email sent"</span>})
+    <span class="cm"># ... other tools</span></code></pre>
+    </section>
+
+    <!-- ===== 4. SIMPLIFIED BOT ===== -->
+    <section id="simplified-bot">
+      <h2><span class="section-num">04</span> The Simplified Bot</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The transformation of <code>bot.py</code> is dramatic. With the agent handling all conversational logic,
+        the bot becomes a thin transport layer between Telegram and the AI agent.
+      </p>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="value">74</div>
+          <div class="label">Lines of Code</div>
+        </div>
+        <div class="stat-card">
+          <div class="value">3</div>
+          <div class="label">Handler Functions</div>
+        </div>
+        <div class="stat-card">
+          <div class="value">0</div>
+          <div class="label">Conversation States</div>
+        </div>
+        <div class="stat-card">
+          <div class="value">0</div>
+          <div class="label">ConversationHandlers</div>
+        </div>
+      </div>
+
+      <p>The entire bot now consists of three simple handlers:</p>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Handler</th>
+              <th>Trigger</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>start()</code></td>
+              <td><code>/start</code> command</td>
+              <td>Displays a welcome message with example queries</td>
+            </tr>
+            <tr>
+              <td><code>reset()</code></td>
+              <td><code>/reset</code> command</td>
+              <td>Clears the conversation history for the chat</td>
+            </tr>
+            <tr>
+              <td><code>handle_message()</code></td>
+              <td>Any text message</td>
+              <td>Passes the message to the agent and relays responses</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>The complete <code>handle_message</code> function -- the workhorse of the entire bot -- is just 15 lines:</p>
+
+      <pre data-lang="python"><code><span class="kw">async def</span> <span class="fn">handle_message</span>(<span class="pr">update</span>: <span class="dc">Update</span>, <span class="pr">context</span>):
+    <span class="pr">chat_id</span> <span class="op">=</span> <span class="pr">update</span>.<span class="pr">effective_chat</span>.<span class="pr">id</span>
+    <span class="pr">text</span> <span class="op">=</span> <span class="pr">update</span>.<span class="pr">message</span>.<span class="pr">text</span>
+
+    <span class="kw">try</span>:
+        <span class="pr">agent_responses</span> <span class="op">=</span> <span class="kw">await</span> <span class="fn">process_message</span>(<span class="pr">chat_id</span>, <span class="pr">text</span>)
+
+        <span class="kw">for</span> <span class="pr">resp</span> <span class="kw">in</span> <span class="pr">agent_responses</span>:
+            <span class="kw">if</span> <span class="pr">resp</span>.<span class="pr">file_path</span>:
+                <span class="kw">with</span> <span class="fn">open</span>(<span class="pr">resp</span>.<span class="pr">file_path</span>, <span class="st">"rb"</span>) <span class="kw">as</span> <span class="pr">f</span>:
+                    <span class="kw">await</span> <span class="pr">context</span>.<span class="pr">bot</span>.<span class="fn">send_document</span>(
+                        <span class="pr">chat_id</span><span class="op">=</span><span class="pr">chat_id</span>, <span class="pr">document</span><span class="op">=</span><span class="pr">f</span>,
+                        <span class="pr">filename</span><span class="op">=</span><span class="pr">os</span>.<span class="pr">path</span>.<span class="fn">basename</span>(<span class="pr">resp</span>.<span class="pr">file_path</span>),
+                        <span class="pr">caption</span><span class="op">=</span><span class="pr">resp</span>.<span class="pr">file_caption</span> <span class="kw">or</span> <span class="st">""</span>,
+                    )
+            <span class="kw">if</span> <span class="pr">resp</span>.<span class="pr">text</span>:
+                <span class="kw">await</span> <span class="pr">update</span>.<span class="pr">message</span>.<span class="fn">reply_text</span>(<span class="pr">resp</span>.<span class="pr">text</span>, <span class="pr">parse_mode</span><span class="op">=</span><span class="st">"Markdown"</span>)
+
+    <span class="kw">except</span> <span class="dc">Exception</span> <span class="kw">as</span> <span class="pr">e</span>:
+        <span class="kw">await</span> <span class="pr">update</span>.<span class="pr">message</span>.<span class="fn">reply_text</span>(<span class="st">f"Something went wrong: </span>{<span class="pr">e</span>}<span class="st">"</span>)</code></pre>
+
+      <p>
+        Notice how the bot has <strong>zero knowledge</strong> of invoices, clients, or emails. It simply passes
+        text to the agent and relays whatever comes back. This is the hallmark of good separation of concerns.
+      </p>
+    </section>
+
+    <!-- ===== 5. COMPARISON ===== -->
+    <section id="comparison">
+      <h2><span class="section-num">05</span> ConversationHandler vs AI Agent</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The following table provides a side-by-side comparison of the old ConversationHandler-based architecture
+        (Phase 1) and the new AI Agent architecture (Phase 2).
+      </p>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>Phase 1: ConversationHandler</th>
+              <th>Phase 2: AI Agent</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>bot.py lines of code</td>
+              <td>~350 lines</td>
+              <td>74 lines <span class="badge green">-79%</span></td>
+            </tr>
+            <tr>
+              <td>Conversation states</td>
+              <td>11 states across 2 state machines</td>
+              <td>0 states <span class="badge green">Stateless</span></td>
+            </tr>
+            <tr>
+              <td>Handler functions</td>
+              <td>15 functions</td>
+              <td>3 functions <span class="badge green">-80%</span></td>
+            </tr>
+            <tr>
+              <td>ConversationHandlers</td>
+              <td>2 (invoicing + client management)</td>
+              <td>0</td>
+            </tr>
+            <tr>
+              <td>User experience</td>
+              <td>Rigid step-by-step: <code>/send_invoice</code> &rarr; select client &rarr; description &rarr; qty &rarr; price &rarr; confirm &rarr; email?</td>
+              <td>Natural language: "Invoice Holy Cross for March Masses, 1 unit at 240 pounds"</td>
+            </tr>
+            <tr>
+              <td>Partial information</td>
+              <td>Must restart flow if step is missed</td>
+              <td>Agent asks only for what's missing</td>
+            </tr>
+            <tr>
+              <td>Error handling</td>
+              <td>Per-state validation, fallback handlers, manual error messages</td>
+              <td>Agent interprets errors naturally, retries or asks the user</td>
+            </tr>
+            <tr>
+              <td>Adding new features</td>
+              <td>New states, new handlers, rewire transitions</td>
+              <td>Add a tool definition + implement the function</td>
+            </tr>
+            <tr>
+              <td>Multi-language support</td>
+              <td>Would require translating all prompt strings</td>
+              <td>Claude handles multiple languages natively</td>
+            </tr>
+            <tr>
+              <td>Handling ambiguity</td>
+              <td>Fails or shows a generic error</td>
+              <td>Asks clarifying questions naturally</td>
+            </tr>
+            <tr>
+              <td>Conversation memory</td>
+              <td>Only within active ConversationHandler state</td>
+              <td>Full conversation history across all interactions</td>
+            </tr>
+            <tr>
+              <td>External dependency</td>
+              <td>None (beyond Telegram API)</td>
+              <td>Anthropic API (Claude) <span class="badge blue">New</span></td>
+            </tr>
+            <tr>
+              <td>Cost per message</td>
+              <td>Free (self-hosted logic)</td>
+              <td>~$0.003-0.01 per interaction <span class="badge blue">API cost</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>User Flow Comparison</h3>
+
+      <h4>Old Flow (ConversationHandler)</h4>
+      <div class="card warning">
+        <p style="margin-bottom:0; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 2;">
+          User: <code>/send_invoice</code><br>
+          Bot: "Select a client: [holy-cross] [st-johns-kingston]"<br>
+          User: taps "holy-cross"<br>
+          Bot: "Enter the description:"<br>
+          User: "March Masses"<br>
+          Bot: "Enter the quantity:"<br>
+          User: "1"<br>
+          Bot: "Enter the unit price:"<br>
+          User: "240"<br>
+          Bot: "Confirm? Description: March Masses, Qty: 1, Price: 240"<br>
+          User: "Yes"<br>
+          Bot: [sends PDF] "Email this invoice? [Yes] [No]"<br>
+          User: taps "Yes"<br>
+          Bot: "Invoice emailed!"
+        </p>
+      </div>
+
+      <h4>New Flow (AI Agent)</h4>
+      <div class="card accent">
+        <p style="margin-bottom:0; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 2;">
+          User: "Invoice holy cross for March Masses, 1 unit at 240 pounds"<br>
+          Bot: "I'll generate an invoice for Holy Cross: March Masses, 1 x &pound;240.00 = &pound;240.00. Shall I go ahead?"<br>
+          User: "Yes"<br>
+          Bot: [sends PDF] "Invoice generated! Would you like me to email it to the client?"<br>
+          User: "Yes please"<br>
+          Bot: "Invoice emailed to sebastiandakey@gmail.com!"
+        </p>
+      </div>
+
+      <p>
+        The user goes from <strong>8 rigid interactions</strong> to <strong>3 natural messages</strong>. More importantly,
+        if the user forgets a detail, the agent simply asks for it -- no need to restart the entire flow.
+      </p>
+    </section>
+
+    <!-- ===== 6. HOW TOOL USE WORKS ===== -->
+    <section id="tool-use">
+      <h2><span class="section-num">06</span> How Tool Use Works</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The Claude tool-use protocol (also called "function calling") allows the model to request the execution of
+        predefined functions during a conversation. This is the mechanism that transforms a text-only LLM into an
+        <strong>agent capable of taking real-world actions</strong>.
+      </p>
+
+      <h3>The Protocol</h3>
+      <ol>
+        <li>The application sends a message along with <strong>tool definitions</strong> (name, description, JSON Schema for parameters).</li>
+        <li>Claude analyzes the user's intent and decides whether it needs to call a tool or can respond directly.</li>
+        <li>If a tool is needed, Claude returns a response with <code>stop_reason: "tool_use"</code> and a <code>tool_use</code> content block containing the tool name and structured input arguments.</li>
+        <li>The application executes the tool locally and sends the result back as a <code>tool_result</code> message.</li>
+        <li>Claude receives the tool result and either makes another tool call or produces a final text response.</li>
+      </ol>
+
+      <h3>Flow Diagram</h3>
+
+      <div class="flow">
+        <div class="flow-step">User sends message to Telegram bot</div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">bot.py calls agent.process_message(chat_id, text)</div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">agent.py appends to history, calls Claude API</div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step decision">Claude response: stop_reason == ?</div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-branch">
+          <div class="flow-branch-arm">
+            <div class="flow-branch-label yes">stop_reason == "end_turn"</div>
+            <div class="flow-arrow">&darr;</div>
+            <div class="flow-step" style="border-color: var(--accent);">Extract text blocks &rarr; return AgentResponse(s)</div>
+            <div class="flow-arrow">&darr;</div>
+            <div class="flow-step highlight">bot.py sends text/files to Telegram</div>
+          </div>
+          <div class="flow-branch-arm">
+            <div class="flow-branch-label no">stop_reason == "tool_use"</div>
+            <div class="flow-arrow">&darr;</div>
+            <div class="flow-step" style="border-color: var(--warning);">Execute _execute_tool(name, input, chat_id)</div>
+            <div class="flow-arrow">&darr;</div>
+            <div class="flow-step" style="border-color: var(--warning);">Append tool_result to history</div>
+            <div class="flow-arrow">&darr;</div>
+            <div class="flow-step decision">Loop back: call Claude API again</div>
+          </div>
+        </div>
+      </div>
+
+      <h3>Example: Single Tool Call</h3>
+      <p>When the user says "List my clients," Claude returns:</p>
+
+      <pre data-lang="json"><code>{
+  <span class="fn">"stop_reason"</span>: <span class="st">"tool_use"</span>,
+  <span class="fn">"content"</span>: [
+    {
+      <span class="fn">"type"</span>: <span class="st">"tool_use"</span>,
+      <span class="fn">"id"</span>: <span class="st">"toolu_01ABC..."</span>,
+      <span class="fn">"name"</span>: <span class="st">"list_clients"</span>,
+      <span class="fn">"input"</span>: {}
+    }
+  ]
+}</code></pre>
+
+      <p>The agent executes <code>list_clients</code>, gets the JSON result, and feeds it back. Claude then generates a human-readable summary of the clients.</p>
+
+      <h3>Example: Chained Tool Calls</h3>
+      <p>
+        For "Invoice holy cross for piano tuning at 50 pounds," Claude might first call <code>list_clients</code>
+        to verify "holy-cross" exists, then (after the user confirms) call <code>generate_invoice</code>. Each tool
+        call is a separate iteration of the <code>while True</code> loop.
+      </p>
+    </section>
+
+    <!-- ===== 7. NEW CONCEPTS ===== -->
+    <section id="new-concepts">
+      <h2><span class="section-num">07</span> New Concepts Introduced</h2>
+      <div class="section-divider"></div>
+
+      <h3>LLM Tool Use / Function Calling</h3>
+      <p>
+        Tool use (or function calling) is an LLM capability where the model can request the execution of external
+        functions. Rather than generating text that <em>describes</em> an action, the model produces structured
+        output (function name + JSON arguments) that the application can execute programmatically. This bridges the
+        gap between language understanding and real-world actions.
+      </p>
+
+      <h3>Agentic Patterns</h3>
+      <p>
+        An "agent" in the context of LLMs refers to a system where the model operates in a <strong>loop</strong>,
+        making autonomous decisions about which tools to call, in which order, based on the results of previous
+        actions. Key characteristics:
+      </p>
+      <ul>
+        <li><strong>Autonomy:</strong> The model decides its next action, not the programmer.</li>
+        <li><strong>Tool selection:</strong> Given a set of available tools, the model picks the right one based on context.</li>
+        <li><strong>Iterative reasoning:</strong> Results from one tool call inform the next decision.</li>
+        <li><strong>Goal-directed behavior:</strong> The agent works toward completing the user's request, asking for missing information as needed.</li>
+      </ul>
+
+      <h3>System Prompts for Behavior Control</h3>
+      <p>
+        The system prompt serves as the agent's "programming" -- defining its personality, rules, and constraints.
+        Unlike code that enforces rules through branching logic, the system prompt uses natural language to guide
+        the LLM's behavior. This is a fundamentally different paradigm: <strong>programming with prose instead of code</strong>.
+      </p>
+
+      <div class="card info">
+        <div class="card-title">Key Insight</div>
+        <p style="margin-bottom:0;">
+          The system prompt replaces hundreds of lines of conditional logic. Rules like "always confirm before generating"
+          and "ask for missing info" would each require multiple code paths in a traditional implementation. In the
+          agent architecture, they are single sentences that Claude follows reliably.
+        </p>
+      </div>
+
+      <h3>Conversation Context Management</h3>
+      <p>
+        Unlike stateless API calls, the agent maintains a <strong>full conversation history</strong> per chat. Every
+        user message, assistant response, tool call, and tool result is appended to the history array. When Claude
+        receives this history, it has complete context for understanding follow-up requests like "email that one"
+        or "make another for St John's."
+      </p>
+
+      <h3>Natural Language Interfaces vs State Machines</h3>
+      <p>
+        State machines (like ConversationHandler) define <strong>explicit transitions</strong> between known states.
+        They are predictable but rigid. Natural language interfaces let the user express intent freely, with the
+        LLM handling interpretation. This is a trade-off:
+      </p>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Aspect</th>
+              <th>State Machine</th>
+              <th>NL Interface</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Predictability</td>
+              <td>100% deterministic</td>
+              <td>Probabilistic (LLM may vary)</td>
+            </tr>
+            <tr>
+              <td>Flexibility</td>
+              <td>Only predefined paths</td>
+              <td>Any expressible intent</td>
+            </tr>
+            <tr>
+              <td>Onboarding</td>
+              <td>Users must learn commands</td>
+              <td>Users just describe needs</td>
+            </tr>
+            <tr>
+              <td>Edge cases</td>
+              <td>Must be coded explicitly</td>
+              <td>LLM handles gracefully</td>
+            </tr>
+            <tr>
+              <td>Cost</td>
+              <td>Free (local computation)</td>
+              <td>Per-token API charges</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== 8. MODULE REFERENCE ===== -->
+    <section id="unchanged">
+      <h2><span class="section-num">08</span> Module Reference</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The agent architecture is built across five source modules. The two new modules (<code>agent.py</code> and
+        the rewritten <code>bot.py</code>) form the AI layer; the remaining three were extended — not rewritten —
+        to support multi-item invoices, invoice history persistence, and error-safe email returns.
+      </p>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Module</th>
+              <th>Lines</th>
+              <th>Status</th>
+              <th>Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>agent.py</code></td>
+              <td>419</td>
+              <td><span class="badge green">NEW</span></td>
+              <td>System prompt, 11 tool definitions, tool-use loop, per-chat history &amp; invoice cache</td>
+            </tr>
+            <tr>
+              <td><code>bot.py</code></td>
+              <td>73</td>
+              <td><span class="badge green">REWRITTEN</span></td>
+              <td>Telegram event handlers; delegates all logic to <code>agent.process_message()</code></td>
+            </tr>
+            <tr>
+              <td><code>invoice_generator.py</code></td>
+              <td>186</td>
+              <td><span class="badge yellow">EXTENDED</span></td>
+              <td>Added <code>edit_client</code>, <code>delete_client</code>, sequential invoice numbering, <code>save_invoice</code> / <code>load_invoices</code> / <code>mark_invoice_emailed</code> for JSON persistence</td>
+            </tr>
+            <tr>
+              <td><code>email_sender.py</code></td>
+              <td>90</td>
+              <td><span class="badge yellow">EXTENDED</span></td>
+              <td>Now returns <code>&#123;"success": bool, "error": str&#125;</code> dict; catches SMTP, FileNotFoundError, and bare exceptions — never raises</td>
+            </tr>
+            <tr>
+              <td><code>templates/invoice.html</code></td>
+              <td>357</td>
+              <td><span class="badge green">UNCHANGED</span></td>
+              <td>Dark-themed invoice PDF template</td>
+            </tr>
+            <tr>
+              <td><code>templates/email.html</code></td>
+              <td>129</td>
+              <td><span class="badge yellow">EXTENDED</span></td>
+              <td>Multi-item rendering: single item shows description row; multiple items renders a services list with line breaks</td>
+            </tr>
+            <tr>
+              <td><code>clients.json</code></td>
+              <td>—</td>
+              <td><span class="badge green">UNCHANGED</span></td>
+              <td>Client database (read/written by both phases)</td>
+            </tr>
+            <tr>
+              <td><code>invoices.json</code></td>
+              <td>—</td>
+              <td><span class="badge green">NEW</span></td>
+              <td>Persistent invoice history; keyed by invoice number (<code>INV-YYYY-NNN</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        The pattern used in <code>invoice_generator.py</code> — extending rather than replacing — demonstrates good
+        evolutionary design. New capabilities (<code>edit_client</code>, invoice persistence) were added with clean
+        function signatures that the agent layer calls directly, keeping the module's original responsibilities intact.
+      </p>
+    </section>
+
+    <!-- ===== 9. COST ANALYSIS ===== -->
+    <section id="cost-analysis">
+      <h2><span class="section-num">09</span> Cost Analysis</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The agent uses <strong>Claude Sonnet 4.5</strong> (<code>claude-sonnet-4-5</code>) via the Anthropic Messages API.
+        Here is the pricing breakdown and estimated monthly cost for personal use.
+      </p>
+
+      <h3>Claude Sonnet 4.5 Pricing</h3>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Input tokens</td>
+              <td>$3.00 per million tokens</td>
+            </tr>
+            <tr>
+              <td>Output tokens</td>
+              <td>$15.00 per million tokens</td>
+            </tr>
+            <tr>
+              <td>Max output</td>
+              <td>1,024 tokens (configured in agent.py)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Per-Interaction Cost Estimate</h3>
+      <p>A typical invoice generation interaction involves:</p>
+      <ul>
+        <li><strong>System prompt:</strong> ~200 tokens (sent with every API call)</li>
+        <li><strong>Tool definitions:</strong> ~500 tokens (sent with every API call)</li>
+        <li><strong>Conversation history:</strong> ~100-500 tokens (grows over conversation)</li>
+        <li><strong>User message:</strong> ~20-50 tokens</li>
+        <li><strong>Model output:</strong> ~100-200 tokens per response</li>
+        <li><strong>API calls per interaction:</strong> 2-4 (confirmation + tool calls + final response)</li>
+      </ul>
+
+      <div class="card accent">
+        <div class="card-title">Estimated Cost Per Invoice Flow</div>
+        <p>
+          A full invoice generation flow (user request &rarr; confirmation &rarr; generate &rarr; offer email &rarr; send)
+          typically requires 3-4 API calls with growing context. Estimated total: <strong>~3,000-5,000 input tokens</strong>
+          and <strong>~500-800 output tokens</strong>.
+        </p>
+        <p style="margin-bottom:0;">
+          Cost: (4,000 &times; $3.00 / 1M) + (650 &times; $15.00 / 1M) = <strong>$0.012 + $0.010 = ~$0.02 per invoice flow</strong>.
+        </p>
+      </div>
+
+      <h3>Monthly Cost Projection</h3>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Usage Scenario</th>
+              <th>Invoices / Month</th>
+              <th>Estimated Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Light personal use</td>
+              <td>5-10</td>
+              <td>$0.10 - $0.20</td>
+            </tr>
+            <tr>
+              <td>Regular personal use</td>
+              <td>20-30</td>
+              <td>$0.40 - $0.60</td>
+            </tr>
+            <tr>
+              <td>Small business</td>
+              <td>50-100</td>
+              <td>$1.00 - $2.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        At typical personal usage of 10-20 invoices per month, the AI agent costs <strong>well under $1/month</strong>.
+        This is negligible compared to the developer time saved by not maintaining state machine logic.
+      </p>
+    </section>
+
+    <!-- ===== 10. FUTURE ENHANCEMENTS ===== -->
+    <section id="future">
+      <h2><span class="section-num">10</span> Future Enhancements</h2>
+      <div class="section-divider"></div>
+
+      <p>
+        The agent architecture makes each of these features significantly easier to implement than they would
+        have been with the ConversationHandler approach. Each one is essentially "add a tool and update the system prompt."
+      </p>
+
+      <div class="card" style="background:var(--bg-tertiary);border-color:var(--accent-border);margin-bottom:1.5rem;">
+        <div class="card-title" style="color:var(--accent);">✓ Implemented in Phase 2</div>
+        <p style="margin-bottom:0.75rem;">The following enhancements from the original roadmap have been shipped:</p>
+        <ul>
+          <li><strong>Multi-Item Invoices</strong> — <code>generate_invoice</code> now accepts an <code>items</code> array; the agent asks if the user wants to add more items before generating.</li>
+          <li><strong>Invoice History</strong> — <code>list_invoices</code>, <code>get_invoice</code>, <code>duplicate_invoice</code>, and <code>resend_invoice</code> tools provide full history querying and re-use.</li>
+          <li><strong>Client Management</strong> — <code>edit_client</code> and <code>delete_client</code> tools added; the bot can now maintain the client database entirely through conversation.</li>
+          <li><strong>Sequential Invoice Numbers</strong> — <code>INV-YYYY-NNN</code> format (e.g. <code>INV-2026-001</code>) replaces random UUIDs, derived from the year-count in <code>invoices.json</code>.</li>
+          <li><strong>Error-Safe Email</strong> — <code>send_invoice_email</code> returns a <code>&#123;success, error&#125;</code> dict and never raises; SMTP auth failures surface as user-friendly messages.</li>
+        </ul>
+      </div>
+
+      <h4>Voice Messages</h4>
+      <p>
+        Integrate Whisper or another speech-to-text service. The bot would transcribe voice messages and feed the
+        text to the same agent &mdash; no changes to the agent layer needed.
+      </p>
+
+      <h4>Receipt Photo Parsing</h4>
+      <p>
+        Use Claude's vision capabilities to analyze photos of receipts or existing invoices, extracting client names,
+        amounts, and descriptions automatically. This would add a new tool like <code>parse_receipt_image</code>.
+      </p>
+
+      <h4>Recurring Invoices</h4>
+      <p>
+        "Set up a monthly invoice for Holy Cross, same details." A <code>schedule_invoice</code> tool with a cron
+        job backend could handle this with minimal agent-side changes.
+      </p>
+
+      <h4>Multi-Currency Support</h4>
+      <p>
+        The agent could detect currency mentions ("200 euros") and set the appropriate currency symbol, or integrate
+        with an exchange rate API.
+      </p>
+
+      <h4>Advanced Invoice Search</h4>
+      <p>
+        Extend <code>list_invoices</code> with date-range and amount filters, or add a <code>search_invoices</code>
+        tool that answers "How much did I invoice Holy Cross last quarter?" using aggregate queries over
+        <code>invoices.json</code> (or a future SQLite backend).
+      </p>
+    </section>
+
+    <!-- ===== 11. KEY TAKEAWAYS ===== -->
+    <section id="takeaways">
+      <h2><span class="section-num">11</span> Key Takeaways</h2>
+      <div class="section-divider"></div>
+
+      <div class="card accent">
+        <div class="card-title">1. AI Agents Simplify Complex Interaction Logic</div>
+        <p style="margin-bottom:0;">
+          The single biggest win is replacing hundreds of lines of state management code with a system prompt and
+          tool definitions. The LLM handles branching, error recovery, and multi-turn context that would require
+          extensive conditional logic to implement manually.
+        </p>
+      </div>
+
+      <div class="card accent">
+        <div class="card-title">2. Clean Interfaces Enable Painless Migration</div>
+        <p style="margin-bottom:0;">
+          Because <code>invoice_generator.py</code> and <code>email_sender.py</code> had clean function signatures,
+          the migration required zero changes to business logic. The lesson: design utility functions with simple,
+          well-defined interfaces and they become instantly compatible with AI agent architectures.
+        </p>
+      </div>
+
+      <div class="card accent">
+        <div class="card-title">3. The Agent Pattern Is a New Software Architecture Primitive</div>
+        <p style="margin-bottom:0;">
+          The tool-use loop (send message &rarr; check for tool calls &rarr; execute &rarr; loop) is a
+          reusable pattern applicable far beyond chatbots. Any system that requires decision-making over a set of
+          actions can benefit from this approach: customer support, data pipelines, DevOps automation, and more.
+        </p>
+      </div>
+
+      <div class="card accent">
+        <div class="card-title">4. System Prompts Are the New Configuration Files</div>
+        <p style="margin-bottom:0;">
+          The system prompt is where you encode business rules, safety constraints, and personality. Changing agent
+          behavior means editing prose, not refactoring code. This shifts part of "programming" from developers to
+          anyone who can write clear instructions.
+        </p>
+      </div>
+
+      <div class="card accent">
+        <div class="card-title">5. The Cost-Quality Trade-off Is Favorable for Low-Volume Use Cases</div>
+        <p style="margin-bottom:0;">
+          At under $1/month for personal use, the API cost is negligible compared to the development time saved and
+          the dramatically improved user experience. For high-volume production systems, careful prompt optimization
+          and model selection become important.
+        </p>
+      </div>
+
+    </section>
+
+    <!-- ===== REFERENCE SECTIONS ===== -->
+    <section id="file-structure">
+      <h2>File Structure</h2>
+      <div class="section-divider"></div>
+
+      <pre data-lang="text"><code>invoice-agent/
+  <span class="fn">agent.py</span>             <span class="cm"># AI agent layer (NEW - 419 lines)</span>
+  <span class="fn">bot.py</span>               <span class="cm"># Telegram bot (REWRITTEN - 73 lines)</span>
+  <span class="fn">invoice_generator.py</span> <span class="cm"># PDF + client + history (EXTENDED - 186 lines)</span>
+  <span class="fn">email_sender.py</span>      <span class="cm"># SMTP email (EXTENDED - 90 lines)</span>
+  <span class="fn">clients.json</span>         <span class="cm"># Client database</span>
+  <span class="fn">invoices.json</span>        <span class="cm"># Invoice history (NEW - keyed by INV-YYYY-NNN)</span>
+  <span class="fn">pytest.ini</span>           <span class="cm"># asyncio_mode = auto</span>
+  <span class="fn">.env</span>                 <span class="cm"># Environment variables (+ ANTHROPIC_API_KEY)</span>
+  <span class="fn">requirements.txt</span>     <span class="cm"># Dependencies (+ anthropic>=0.42.0)</span>
+  templates/
+    <span class="fn">invoice.html</span>       <span class="cm"># Invoice PDF template (UNCHANGED)</span>
+    <span class="fn">email.html</span>         <span class="cm"># Email body template (EXTENDED - 129 lines)</span>
+  tests/
+    <span class="fn">conftest.py</span>        <span class="cm"># Stubs anthropic import for test collection</span>
+    <span class="fn">test_invoice_generator.py</span>  <span class="cm"># PDF gen, client CRUD, history persistence</span>
+    <span class="fn">test_email_sender.py</span>       <span class="cm"># SMTP success &amp; failure paths</span>
+    <span class="fn">test_agent.py</span>      <span class="cm"># Tool routing &amp; error handling</span>
+  output/
+    <span class="cm"># Generated PDFs</span></code></pre>
+    </section>
+
+    <section id="dependencies">
+      <h2>Dependencies</h2>
+      <div class="section-divider"></div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Package</th>
+              <th>Version</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>python-telegram-bot</code></td>
+              <td>&gt;=22.6</td>
+              <td>Telegram Bot API framework</td>
+            </tr>
+            <tr>
+              <td><code>python-dotenv</code></td>
+              <td>&gt;=1.2.2</td>
+              <td>Environment variable loading</td>
+            </tr>
+            <tr>
+              <td><code>Jinja2</code></td>
+              <td>&gt;=3.1.6</td>
+              <td>HTML template rendering</td>
+            </tr>
+            <tr>
+              <td><code>playwright</code></td>
+              <td>&gt;=1.49.0</td>
+              <td>HTML-to-PDF rendering via headless Chromium</td>
+            </tr>
+            <tr>
+              <td><code>anthropic</code></td>
+              <td>&gt;=0.42.0</td>
+              <td>Claude API client <span class="badge green">NEW</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card info">
+        <div class="card-title">Environment Variables</div>
+        <p style="margin-bottom:0;">
+          Phase 2 adds one new required environment variable: <code>ANTHROPIC_API_KEY</code>. All other variables
+          (<code>TELEGRAM_BOT_TOKEN</code>, SMTP settings, payment details) remain unchanged from Phase 1.
+        </p>
+      </div>
+    </section>
+
+  </div><!-- .content -->
+</div><!-- .main -->
+
+</body>
+</html>

@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice Bot - Technical Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ========== RESET & BASE ========== */
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-primary: #0a0f0d;
+    --bg-secondary: #111a16;
+    --bg-tertiary: #162019;
+    --bg-card: #15211b;
+    --bg-code: #0d1a14;
+    --accent: #5EC990;
+    --accent-dim: #3a7d59;
+    --accent-glow: rgba(94, 201, 144, 0.12);
+    --accent-glow-strong: rgba(94, 201, 144, 0.25);
+    --text-primary: #e8f0ec;
+    --text-secondary: #a3b8ad;
+    --text-muted: #6b8578;
+    --border: #1e2e26;
+    --border-accent: rgba(94, 201, 144, 0.2);
+    --sidebar-width: 280px;
+    --header-height: 72px;
+  }
+
+  html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 400;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* ========== SCROLLBAR ========== */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-primary); }
+  ::-webkit-scrollbar-thumb { background: var(--accent-dim); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+  /* ========== HEADER ========== */
+  .site-header {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: var(--header-height);
+    background: rgba(10, 15, 13, 0.92);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    z-index: 100;
+    display: flex; align-items: center;
+    padding: 0 40px;
+  }
+
+  .header-content {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; max-width: 1400px; margin: 0 auto;
+  }
+
+  .header-brand {
+    display: flex; align-items: center; gap: 16px;
+  }
+
+  .header-icon {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--accent), #3ECB78);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 16px; color: #0a0f0d;
+  }
+
+  .header-title {
+    font-size: 18px; font-weight: 600; color: var(--text-primary);
+    letter-spacing: -0.3px;
+  }
+
+  .header-subtitle {
+    font-size: 12px; font-weight: 400; color: var(--text-muted);
+    letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .header-meta {
+    display: flex; gap: 24px; align-items: center;
+  }
+
+  .header-badge {
+    padding: 5px 14px;
+    background: var(--accent-glow);
+    border: 1px solid var(--border-accent);
+    border-radius: 20px;
+    font-size: 12px; font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.3px;
+  }
+
+  .header-date {
+    font-size: 13px; color: var(--text-muted);
+  }
+
+  /* ========== SIDEBAR ========== */
+  .sidebar {
+    position: fixed;
+    top: var(--header-height);
+    left: 0;
+    width: var(--sidebar-width);
+    height: calc(100vh - var(--header-height));
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 28px 0;
+    z-index: 50;
+  }
+
+  .sidebar-label {
+    padding: 0 24px;
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 2.5px; text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+
+  .sidebar nav { display: flex; flex-direction: column; gap: 2px; }
+
+  .sidebar nav a {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 24px;
+    font-size: 13px; font-weight: 400;
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-left: 3px solid transparent;
+    transition: all 0.2s ease;
+  }
+
+  .sidebar nav a:hover {
+    color: var(--accent);
+    background: var(--accent-glow);
+    border-left-color: var(--accent);
+  }
+
+  .sidebar nav a .nav-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; font-weight: 500;
+    color: var(--accent-dim);
+    min-width: 22px;
+  }
+
+  /* ========== MAIN CONTENT ========== */
+  .main-content {
+    margin-left: var(--sidebar-width);
+    margin-top: var(--header-height);
+    padding: 48px 60px 120px;
+    max-width: calc(100% - var(--sidebar-width));
+  }
+
+  .content-inner {
+    max-width: 880px;
+    margin: 0 auto;
+  }
+
+  /* ========== SECTIONS ========== */
+  section {
+    margin-bottom: 72px;
+    animation: fadeInUp 0.6s ease both;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  section:nth-child(1) { animation-delay: 0.05s; }
+  section:nth-child(2) { animation-delay: 0.1s; }
+  section:nth-child(3) { animation-delay: 0.15s; }
+  section:nth-child(4) { animation-delay: 0.2s; }
+  section:nth-child(5) { animation-delay: 0.25s; }
+
+  .section-number {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+    display: block;
+  }
+
+  h2 {
+    font-size: 28px; font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.5px;
+    margin-bottom: 8px;
+    line-height: 1.3;
+  }
+
+  .section-divider {
+    width: 60px; height: 3px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+    margin: 16px 0 28px;
+    border-radius: 2px;
+  }
+
+  h3 {
+    font-size: 20px; font-weight: 600;
+    color: var(--text-primary);
+    margin: 36px 0 14px;
+    letter-spacing: -0.3px;
+  }
+
+  h4 {
+    font-size: 16px; font-weight: 600;
+    color: var(--accent);
+    margin: 24px 0 10px;
+  }
+
+  p { margin-bottom: 16px; color: var(--text-secondary); font-size: 15px; }
+
+  strong { color: var(--text-primary); font-weight: 600; }
+
+  ul, ol {
+    margin: 12px 0 20px 24px;
+    color: var(--text-secondary); font-size: 15px;
+  }
+
+  li { margin-bottom: 8px; }
+  li::marker { color: var(--accent); }
+
+  /* ========== CARDS ========== */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    margin: 20px 0;
+    transition: border-color 0.3s ease;
+  }
+
+  .card:hover { border-color: var(--border-accent); }
+
+  .card-header {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .card-icon {
+    width: 36px; height: 36px;
+    background: var(--accent-glow);
+    border: 1px solid var(--border-accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+
+  .card-title {
+    font-size: 16px; font-weight: 600; color: var(--text-primary);
+  }
+
+  /* ========== CODE BLOCKS ========== */
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+  }
+
+  :not(pre) > code {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 4px;
+    color: var(--accent);
+    font-size: 13px;
+  }
+
+  pre {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    margin: 16px 0 24px;
+    overflow-x: auto;
+    position: relative;
+  }
+
+  pre code {
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  pre .label {
+    position: absolute; top: 10px; right: 14px;
+    font-family: 'Inter', sans-serif;
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
+    padding: 3px 10px; border-radius: 4px;
+  }
+
+  /* Syntax highlighting colors */
+  .kw { color: #c792ea; }      /* keywords */
+  .fn { color: #82aaff; }      /* functions */
+  .st { color: #c3e88d; }      /* strings */
+  .cm { color: #546e7a; }      /* comments */
+  .num { color: #f78c6c; }     /* numbers */
+  .op { color: #89ddff; }      /* operators */
+  .dec { color: #ffcb6b; }     /* decorators */
+  .cls { color: #ffcb6b; }     /* classes */
+  .param { color: #e8f0ec; }   /* parameters */
+  .imp { color: #89ddff; }     /* import */
+
+  /* ========== DIAGRAM ========== */
+  .diagram-container {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 32px;
+    margin: 20px 0;
+    overflow-x: auto;
+  }
+
+  .diagram-container pre {
+    background: none; border: none; padding: 0; margin: 0;
+  }
+
+  .diagram-container code {
+    color: var(--accent);
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre;
+  }
+
+  /* ========== TABLE ========== */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0 24px;
+    font-size: 14px;
+  }
+
+  thead th {
+    text-align: left;
+    padding: 12px 16px;
+    background: var(--bg-tertiary);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border-bottom: 2px solid var(--accent-dim);
+  }
+
+  thead th:first-child { border-radius: 8px 0 0 0; }
+  thead th:last-child { border-radius: 0 8px 0 0; }
+
+  tbody td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+
+  tbody tr:hover { background: var(--accent-glow); }
+
+  /* ========== CALLOUT ========== */
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-glow);
+    padding: 20px 24px;
+    margin: 20px 0;
+    border-radius: 0 8px 8px 0;
+  }
+
+  .callout p { margin-bottom: 0; color: var(--text-secondary); }
+  .callout strong { color: var(--accent); }
+
+  /* ========== GLOSSARY GRID ========== */
+  .glossary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 20px 0;
+  }
+
+  .glossary-item {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    transition: border-color 0.3s ease, transform 0.2s ease;
+  }
+
+  .glossary-item:hover {
+    border-color: var(--border-accent);
+    transform: translateY(-2px);
+  }
+
+  .glossary-term {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px; font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .glossary-def {
+    font-size: 13px; color: var(--text-secondary); line-height: 1.6;
+  }
+
+  /* ========== ROADMAP ========== */
+  .roadmap-phase {
+    position: relative;
+    padding-left: 32px;
+    margin: 24px 0;
+  }
+
+  .roadmap-phase::before {
+    content: '';
+    position: absolute; left: 8px; top: 36px; bottom: 0;
+    width: 2px; background: var(--border);
+  }
+
+  .roadmap-phase:last-child::before { display: none; }
+
+  .roadmap-dot {
+    position: absolute; left: 0; top: 8px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--bg-primary);
+    border: 3px solid var(--accent);
+  }
+
+  .roadmap-phase--done .roadmap-dot {
+    background: var(--accent);
+  }
+
+  .roadmap-phase--done .roadmap-title {
+    color: var(--accent);
+  }
+
+  .roadmap-phase--done .roadmap-items li {
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+
+  .roadmap-phase--done .roadmap-items li.not-done {
+    text-decoration: none;
+    opacity: 1;
+    color: var(--text-secondary);
+  }
+
+  .shipped-badge {
+    display: inline-block;
+    font-size: 9px; font-weight: 700;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--bg-primary);
+    background: var(--accent);
+    padding: 2px 7px; border-radius: 3px;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+
+  .roadmap-title {
+    font-size: 16px; font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+
+  .roadmap-items {
+    font-size: 14px; color: var(--text-secondary);
+    list-style: none; margin: 0; padding: 0;
+  }
+
+  .roadmap-items li { padding: 4px 0; padding-left: 20px; position: relative; }
+  .roadmap-items li::before {
+    content: ''; position: absolute; left: 0; top: 11px;
+    width: 8px; height: 2px; background: var(--accent-dim);
+  }
+
+  /* ========== FILE TREE ========== */
+  .file-tree {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; color: var(--text-secondary);
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    margin: 16px 0 24px;
+    line-height: 1.8;
+  }
+
+  .file-tree .dir { color: var(--accent); font-weight: 500; }
+  .file-tree .file { color: var(--text-secondary); }
+  .file-tree .desc { color: var(--text-muted); font-family: 'Inter', sans-serif; font-size: 12px; }
+
+  /* ========== STATS BAR ========== */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin: 24px 0;
+  }
+
+  .stat-item {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    transition: border-color 0.3s ease;
+  }
+
+  .stat-item:hover { border-color: var(--border-accent); }
+
+  .stat-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 28px; font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-size: 12px; font-weight: 500;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* ========== RESPONSIVE ========== */
+  @media (max-width: 1024px) {
+    .sidebar { display: none; }
+    .main-content { margin-left: 0; max-width: 100%; }
+    .stats-bar { grid-template-columns: repeat(2, 1fr); }
+    .glossary-grid { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 640px) {
+    .main-content { padding: 32px 20px 80px; }
+    .site-header { padding: 0 20px; }
+    .header-meta { display: none; }
+    h2 { font-size: 22px; }
+    .stats-bar { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ========== HEADER ========== -->
+<header class="site-header">
+  <div class="header-content">
+    <div class="header-brand">
+      <div class="header-icon">IB</div>
+      <div>
+        <div class="header-title">Invoice Bot</div>
+        <div class="header-subtitle">Technical Report</div>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span class="header-badge">ConversationHandler Architecture</span>
+      <span class="header-badge">Python 3.13</span>
+      <span class="header-date">March 2026</span>
+    </div>
+  </div>
+</header>
+
+<!-- ========== SIDEBAR ========== -->
+<aside class="sidebar">
+  <div class="sidebar-label">Contents</div>
+  <nav>
+    <a href="#executive-summary"><span class="nav-num">01</span> Executive Summary</a>
+    <a href="#architecture"><span class="nav-num">02</span> Architecture &amp; Design</a>
+    <a href="#modules"><span class="nav-num">03</span> Module Breakdown</a>
+    <a href="#se-practices"><span class="nav-num">04</span> SE Best Practices</a>
+    <a href="#python-practices"><span class="nav-num">05</span> Python Best Practices</a>
+    <a href="#performance"><span class="nav-num">06</span> Performance</a>
+    <a href="#product-dev"><span class="nav-num">07</span> Product Development</a>
+    <a href="#glossary"><span class="nav-num">08</span> Concepts Glossary</a>
+    <a href="#roadmap"><span class="nav-num">09</span> Growth Roadmap</a>
+    <a href="#takeaways"><span class="nav-num">10</span> Key Takeaways</a>
+  </nav>
+</aside>
+
+<!-- ========== MAIN CONTENT ========== -->
+<main class="main-content">
+<div class="content-inner">
+
+<!-- ============================== SECTION 1 ============================== -->
+<section id="executive-summary">
+  <span class="section-number">01</span>
+  <h2>Executive Summary</h2>
+  <div class="section-divider"></div>
+
+  <p>
+    <strong>Invoice Bot</strong> is a Telegram-based invoicing system that enables a freelancer or small business owner to generate professional PDF invoices and email them to clients -- all from within a Telegram chat. The project demonstrates a complete end-to-end workflow: conversational data collection, dynamic PDF generation, and automated email delivery.
+  </p>
+
+  <div class="stats-bar">
+    <div class="stat-item">
+      <div class="stat-value">5</div>
+      <div class="stat-label">Python Modules</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">2</div>
+      <div class="stat-label">HTML Templates</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">6</div>
+      <div class="stat-label">Conversation States</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">3</div>
+      <div class="stat-label">Bot Commands</div>
+    </div>
+  </div>
+
+  <h3>Technology Stack</h3>
+  <table>
+    <thead>
+      <tr><th>Layer</th><th>Technology</th><th>Purpose</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Interface</td><td><code>python-telegram-bot</code> v22.6+</td><td>Telegram Bot API wrapper with <code>ConversationHandler</code></td></tr>
+      <tr><td>Templating</td><td><code>Jinja2</code> v3.1+</td><td>HTML template rendering for invoices and emails</td></tr>
+      <tr><td>PDF Engine</td><td><code>Playwright</code> v1.49+</td><td>Headless Chromium for pixel-perfect HTML-to-PDF conversion</td></tr>
+      <tr><td>Email</td><td>Python <code>smtplib</code></td><td>SMTP email delivery with HTML body and PDF attachment</td></tr>
+      <tr><td>Config</td><td><code>python-dotenv</code></td><td>Environment variable management from <code>.env</code> files</td></tr>
+      <tr><td>Data</td><td>JSON file</td><td>Lightweight client data persistence</td></tr>
+      <tr><td>Runtime</td><td>Python 3.13</td><td>Async-first runtime with modern syntax features</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <p><strong>Core Value Proposition:</strong> Instead of opening an invoicing app, filling out forms, downloading a PDF, attaching it to an email, and typing a message, the user completes the entire workflow in under 60 seconds via a Telegram conversation.</p>
+  </div>
+</section>
+
+<!-- ============================== SECTION 2 ============================== -->
+<section id="architecture">
+  <span class="section-number">02</span>
+  <h2>Project Architecture &amp; Design</h2>
+  <div class="section-divider"></div>
+
+  <h3>Project Structure</h3>
+
+  <div class="file-tree">
+    <span class="dir">invoice-agent/</span><br>
+    &nbsp;&nbsp;<span class="file">bot.py</span> <span class="desc">-- Telegram bot entry point, ConversationHandlers</span><br>
+    &nbsp;&nbsp;<span class="file">invoice_generator.py</span> <span class="desc">-- Invoice rendering &amp; PDF generation</span><br>
+    &nbsp;&nbsp;<span class="file">email_sender.py</span> <span class="desc">-- SMTP email delivery with attachments</span><br>
+    &nbsp;&nbsp;<span class="file">clients.json</span> <span class="desc">-- Client data store</span><br>
+    &nbsp;&nbsp;<span class="file">.env</span> <span class="desc">-- Environment variables (git-ignored)</span><br>
+    &nbsp;&nbsp;<span class="file">.env.example</span> <span class="desc">-- Template for required env vars</span><br>
+    &nbsp;&nbsp;<span class="file">requirements.txt</span> <span class="desc">-- Python dependencies</span><br>
+    &nbsp;&nbsp;<span class="file">.gitignore</span> <span class="desc">-- Git exclusions</span><br>
+    &nbsp;&nbsp;<span class="dir">templates/</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">invoice.html</span> <span class="desc">-- Jinja2 template for PDF invoices</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">email.html</span> <span class="desc">-- Jinja2 template for email body</span><br>
+    &nbsp;&nbsp;<span class="dir">output/</span> <span class="desc">-- Generated PDFs (git-ignored)</span>
+  </div>
+
+  <h3>System Architecture Diagram</h3>
+
+  <div class="diagram-container">
+    <pre><code>
+    +------------------+        +-------------------+        +-------------------+
+    |                  |        |                   |        |                   |
+    |   Telegram App   | &lt;----&gt; |   Telegram API    | &lt;----&gt; |     bot.py        |
+    |   (User Device)  |  HTTP  |   (Cloud)         |  Poll  |  ConversationHdlr |
+    |                  |        |                   |        |                   |
+    +------------------+        +-------------------+        +--------+----------+
+                                                                      |
+                                                          +-----------+-----------+
+                                                          |                       |
+                                                  +-------v--------+    +--------v--------+
+                                                  |                |    |                 |
+                                                  | invoice_gen.py |    |  email_sender   |
+                                                  |                |    |                 |
+                                                  +---+--------+---+    +--------+--------+
+                                                      |        |                 |
+                                              +-------v--+  +--v--------+  +----v------+
+                                              |          |  |           |  |           |
+                                              | Jinja2   |  | Playwright|  | smtplib   |
+                                              | Template |  | (Chrome)  |  | (SMTP)    |
+                                              |          |  |           |  |           |
+                                              +-------+--+  +---+------+  +----+------+
+                                                      |          |              |
+                                                      v          v              v
+                                                  +-------+  +-------+   +-----------+
+                                                  | HTML  |  |  PDF  |   |  Email    |
+                                                  +-------+  +-------+   | Delivered |
+                                                                         +-----------+
+    </code></pre>
+  </div>
+
+  <h3>Conversation State Machine: <code>/send_invoice</code></h3>
+
+  <div class="diagram-container">
+    <pre><code>
+    /send_invoice
+         |
+         v
+    +------------------+
+    | SELECT_CLIENT    |  Display inline keyboard of clients
+    | (State 0)        |  User taps a button
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | ENTER_DESCRIPTION|  "Enter description:"
+    | (State 1)        |  User types text
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | ENTER_QUANTITY   |  "Enter quantity:"
+    | (State 2)        |  Validates positive int (loops on error)
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | ENTER_UNIT_PRICE |  "Enter unit price:"
+    | (State 3)        |  Validates positive float (loops on error)
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | CONFIRM          |  Shows summary, [Yes/Cancel] buttons
+    | (State 4)        |----&gt; "Cancel" --&gt; END
+    +--------+---------+
+             | "Yes"
+             v
+    +------------------+
+    | Generate PDF     |  Calls invoice_generator.generate_invoice()
+    | Send document    |  Sends PDF to chat
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | SEND_EMAIL       |  "Send to client?" [Yes/No]
+    | (State 5)        |----&gt; "No" --&gt; END
+    +--------+---------+
+             | "Yes"
+             v
+    +------------------+
+    | Email invoice    |  Calls email_sender.send_invoice_email()
+    | Confirm to user  |
+    +--------+---------+
+             |
+             v
+           [END]
+    </code></pre>
+  </div>
+
+  <h3>Conversation State Machine: <code>/add_client</code></h3>
+
+  <div class="diagram-container">
+    <pre><code>
+    /add_client
+         |
+         v
+    +------------------+
+    | CLIENT_KEY       |  "Enter a client key (e.g. holy-cross):"
+    | (State 10)       |  Validates uniqueness (loops on duplicate)
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | CLIENT_NAME      |  "Enter the client's full name:"
+    | (State 11)       |
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | CLIENT_ADDRESS   |  "Enter the full address:"
+    | (State 12)       |
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | CLIENT_EMAIL     |  "Enter email address (or /skip):"
+    | (State 13)       |
+    +--------+---------+
+             |
+             v
+    +------------------+
+    | CLIENT_CC        |  "CC addresses (comma-separated, or /skip):"
+    | (State 14)       |
+    +--------+---------+
+             |
+             v
+           [END]       Client saved to clients.json
+    </code></pre>
+  </div>
+
+  <h3>Module Dependency Graph</h3>
+
+  <div class="diagram-container">
+    <pre><code>
+    bot.py
+      |--- invoice_generator.py
+      |       |--- Jinja2 (template engine)
+      |       |--- Playwright (PDF generation)
+      |       |--- clients.json (data store)
+      |       '--- templates/invoice.html
+      |
+      |--- email_sender.py
+      |       |--- Jinja2 (template engine)
+      |       |--- smtplib (email delivery)
+      |       '--- templates/email.html
+      |
+      |--- python-telegram-bot (Telegram API)
+      '--- python-dotenv (.env loading)
+    </code></pre>
+  </div>
+</section>
+
+<!-- ============================== SECTION 3 ============================== -->
+<section id="modules">
+  <span class="section-number">03</span>
+  <h2>Complete Module &amp; File Breakdown</h2>
+  <div class="section-divider"></div>
+
+  <!-- bot.py -->
+  <h3>bot.py -- Telegram Bot &amp; Conversation Controller</h3>
+
+  <p>
+    This is the application entry point. It defines two <code>ConversationHandler</code> state machines and wires them into the Telegram bot framework. At <strong>~200 lines</strong>, it manages the entire user interaction layer without mixing in business logic.
+  </p>
+
+  <h4>State Definitions</h4>
+  <pre><code><span class="label">Python</span><span class="cm"># /send_invoice flow -- 6 states</span>
+<span class="param">SELECT_CLIENT</span>, <span class="param">ENTER_DESCRIPTION</span>, <span class="param">ENTER_QUANTITY</span>, <span class="param">ENTER_UNIT_PRICE</span>, <span class="param">CONFIRM</span>, <span class="param">SEND_EMAIL</span> = <span class="fn">range</span>(<span class="num">6</span>)
+
+<span class="cm"># /add_client flow -- 5 states (starting at 10 to avoid collision)</span>
+<span class="param">CLIENT_KEY</span>, <span class="param">CLIENT_NAME</span>, <span class="param">CLIENT_ADDRESS</span>, <span class="param">CLIENT_EMAIL</span>, <span class="param">CLIENT_CC</span> = <span class="fn">range</span>(<span class="num">10</span>, <span class="num">15</span>)</code></pre>
+
+  <p>
+    The state constants use disjoint integer ranges (<code>0-5</code> vs <code>10-14</code>) to prevent any accidental overlap between the two conversation handlers.
+  </p>
+
+  <h4>Key Handler Functions</h4>
+
+  <table>
+    <thead><tr><th>Function</th><th>Trigger</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>send_invoice_start</code></td><td><code>/send_invoice</code></td><td>Loads clients, renders inline keyboard for selection</td></tr>
+      <tr><td><code>client_selected</code></td><td>Button tap</td><td>Stores client key, prompts for description</td></tr>
+      <tr><td><code>description_entered</code></td><td>Text input</td><td>Stores description, prompts for quantity</td></tr>
+      <tr><td><code>quantity_entered</code></td><td>Text input</td><td>Validates and stores quantity, prompts for unit price</td></tr>
+      <tr><td><code>unit_price_entered</code></td><td>Text input</td><td>Validates price, shows invoice summary with confirm buttons</td></tr>
+      <tr><td><code>confirm_invoice</code></td><td>Button tap</td><td>Generates PDF, sends to chat, optionally prompts for email</td></tr>
+      <tr><td><code>handle_send_email</code></td><td>Button tap</td><td>Sends invoice via email using <code>email_sender</code></td></tr>
+      <tr><td><code>add_client_start</code></td><td><code>/add_client</code></td><td>Initiates client registration flow</td></tr>
+      <tr><td><code>cancel</code></td><td><code>/cancel</code></td><td>Universal fallback, ends any active conversation</td></tr>
+    </tbody>
+  </table>
+
+  <h4>ConversationHandler Registration</h4>
+  <pre><code><span class="label">Python</span><span class="param">invoice_conv</span> = <span class="cls">ConversationHandler</span>(
+    <span class="param">entry_points</span>=[<span class="cls">CommandHandler</span>(<span class="st">"send_invoice"</span>, send_invoice_start)],
+    <span class="param">states</span>={
+        <span class="param">SELECT_CLIENT</span>:    [<span class="cls">CallbackQueryHandler</span>(client_selected)],
+        <span class="param">ENTER_DESCRIPTION</span>: [<span class="cls">MessageHandler</span>(filters.TEXT & ~filters.COMMAND, description_entered)],
+        <span class="param">ENTER_QUANTITY</span>:    [<span class="cls">MessageHandler</span>(filters.TEXT & ~filters.COMMAND, quantity_entered)],
+        <span class="param">ENTER_UNIT_PRICE</span>:  [<span class="cls">MessageHandler</span>(filters.TEXT & ~filters.COMMAND, unit_price_entered)],
+        <span class="param">CONFIRM</span>:           [<span class="cls">CallbackQueryHandler</span>(confirm_invoice)],
+        <span class="param">SEND_EMAIL</span>:         [<span class="cls">CallbackQueryHandler</span>(handle_send_email)],
+    },
+    <span class="param">fallbacks</span>=[<span class="cls">CommandHandler</span>(<span class="st">"cancel"</span>, cancel)],
+)</code></pre>
+
+  <div class="callout">
+    <p><strong>Design Pattern:</strong> The <code>ConversationHandler</code> implements a finite state machine. Each state maps to exactly one type of expected input (text message or callback query), keeping the flow deterministic and easy to reason about.</p>
+  </div>
+
+  <!-- invoice_generator.py -->
+  <h3>invoice_generator.py -- Invoice Rendering &amp; PDF Generation</h3>
+
+  <p>
+    This module is the core business logic layer. It handles client data persistence, invoice number generation, HTML template rendering via Jinja2, and PDF conversion via Playwright's headless Chromium.
+  </p>
+
+  <h4>Key Constants</h4>
+  <pre><code><span class="label">Python</span><span class="param">TEMPLATES_DIR</span> = <span class="cls">Path</span>(<span class="fn">__file__</span>).parent / <span class="st">"templates"</span>
+<span class="param">OUTPUT_DIR</span>    = <span class="cls">Path</span>(<span class="fn">__file__</span>).parent / <span class="st">"output"</span>
+<span class="param">CLIENTS_FILE</span>  = <span class="cls">Path</span>(<span class="fn">__file__</span>).parent / <span class="st">"clients.json"</span></code></pre>
+
+  <p>Using <code>Path(__file__).parent</code> makes all paths relative to the module's location, so the project works regardless of the working directory at runtime.</p>
+
+  <h4>Functions</h4>
+
+  <table>
+    <thead><tr><th>Function</th><th>Signature</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>load_clients</code></td><td><code>() -&gt; dict</code></td><td>Reads <code>clients.json</code>, returns empty dict if missing</td></tr>
+      <tr><td><code>save_clients</code></td><td><code>(clients: dict)</code></td><td>Writes client dict to JSON with pretty-printing</td></tr>
+      <tr><td><code>add_client</code></td><td><code>(key, name, address, email, cc)</code></td><td>Adds a client and persists to disk</td></tr>
+      <tr><td><code>get_next_invoice_number</code></td><td><code>() -&gt; str</code></td><td>Returns sequential <code>INV-YYYY-NNN</code> by counting existing invoices for the year</td></tr>
+      <tr><td><code>generate_invoice</code></td><td><code>async (client_key, items) -&gt; dict</code></td><td>Full invoice pipeline: render HTML, convert to PDF, save to <code>invoices.json</code>, return metadata</td></tr>
+      <tr><td><code>edit_client</code></td><td><code>(key, name?, address?, email?, cc?) -&gt; None</code></td><td>Patch one or more fields of an existing client; raises <code>ValueError</code> if key not found</td></tr>
+      <tr><td><code>delete_client</code></td><td><code>(key) -&gt; None</code></td><td>Remove a client; raises <code>ValueError</code> if key not found</td></tr>
+      <tr><td><code>save_invoice</code></td><td><code>(invoice_data) -&gt; None</code></td><td>Persist invoice metadata to <code>invoices.json</code></td></tr>
+      <tr><td><code>load_invoices</code></td><td><code>() -&gt; dict</code></td><td>Load all invoices from <code>invoices.json</code></td></tr>
+      <tr><td><code>mark_invoice_emailed</code></td><td><code>(invoice_number) -&gt; None</code></td><td>Set <code>emailed: true</code> on a saved invoice record</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Invoice Number Generation</h4>
+  <pre><code><span class="label">Python — Phase 2 (current)</span><span class="kw">def</span> <span class="fn">get_next_invoice_number</span>() -> <span class="cls">str</span>:
+    year = datetime.<span class="fn">now</span>().year
+    invoices = <span class="fn">load_invoices</span>()
+    year_count = <span class="fn">sum</span>(<span class="num">1</span> <span class="kw">for</span> inv <span class="kw">in</span> invoices.<span class="fn">values</span>()
+                    <span class="kw">if</span> inv.<span class="fn">get</span>(<span class="st">"year"</span>) == year)
+    <span class="kw">return</span> <span class="st">f"INV-</span>{year}<span class="st">-</span>{year_count + <span class="num">1</span>:<span class="num">03d</span>}<span class="st">"</span></code></pre>
+
+  <p>
+    Invoice numbers are now sequential within each calendar year: <code>INV-2026-001</code>, <code>INV-2026-002</code>, etc.
+    The count is derived by scanning <code>invoices.json</code> — no counter file needed. Phase 1 used a UUID4-derived
+    16-digit number (<code>8231 4059 7712 3348</code>), which was human-unreadable and not easily referenced in conversation.
+  </p>
+
+  <h4>PDF Generation Pipeline</h4>
+  <pre><code><span class="label">Python</span><span class="kw">async with</span> <span class="fn">async_playwright</span>() <span class="kw">as</span> p:
+    browser = <span class="kw">await</span> p.chromium.<span class="fn">launch</span>()
+    page = <span class="kw">await</span> browser.<span class="fn">new_page</span>()
+    <span class="kw">await</span> page.<span class="fn">goto</span>(<span class="st">f"file://</span>{html_path.resolve()}<span class="st">"</span>)
+    <span class="kw">await</span> page.<span class="fn">pdf</span>(path=<span class="fn">str</span>(pdf_path), format=<span class="st">"A4"</span>, print_background=<span class="num">True</span>)
+    <span class="kw">await</span> browser.<span class="fn">close</span>()</code></pre>
+
+  <p>
+    The pipeline writes a temporary HTML file, opens it in headless Chromium, prints it to PDF with A4 formatting and background colors preserved, then deletes the temporary HTML. This approach ensures pixel-perfect rendering that matches what you see in a browser.
+  </p>
+
+  <!-- email_sender.py -->
+  <h3>email_sender.py -- SMTP Email Delivery</h3>
+
+  <p>
+    A focused, single-function module that constructs a MIME multipart email with an HTML body (rendered from <code>email.html</code>) and attaches the generated PDF.
+  </p>
+
+  <h4>Email Construction Flow</h4>
+  <ol>
+    <li>Load SMTP configuration from environment variables</li>
+    <li>Render the <code>email.html</code> Jinja2 template with invoice data</li>
+    <li>Build a <code>MIMEMultipart</code> message with From, To, CC, and Subject headers</li>
+    <li>Attach the HTML body as <code>MIMEText("html")</code></li>
+    <li>Attach the PDF as <code>MIMEApplication</code> with proper Content-Disposition</li>
+    <li>Connect via SMTP with STARTTLS, authenticate, and send</li>
+  </ol>
+
+  <pre><code><span class="label">Python</span><span class="param">msg</span> = <span class="cls">MIMEMultipart</span>()
+msg[<span class="st">"From"</span>]    = <span class="st">f"</span>{from_name} &lt;{from_email}&gt;<span class="st">"</span>
+msg[<span class="st">"To"</span>]      = to_email
+msg[<span class="st">"Subject"</span>] = <span class="st">f"Invoice </span>{invoice_data[<span class="st">'invoice_number'</span>]}<span class="st"> -- </span>{from_name}<span class="st">"</span>
+<span class="kw">if</span> cc_list:
+    msg[<span class="st">"Cc"</span>] = <span class="st">", "</span>.<span class="fn">join</span>(cc_list)
+
+<span class="cm"># Recipients includes both To and CC addresses</span>
+all_recipients = [to_email] + cc_list</code></pre>
+
+  <div class="callout">
+    <p><strong>Security Note:</strong> SMTP credentials are loaded from environment variables, never hardcoded. The connection uses <code>STARTTLS</code> for encryption. Gmail App Passwords are recommended over account passwords.</p>
+  </div>
+
+  <!-- templates/invoice.html -->
+  <h3>templates/invoice.html -- Invoice PDF Template</h3>
+
+  <p>
+    A beautifully designed, dark-themed invoice template using <strong>Cormorant Garamond</strong> (serif) and <strong>Libre Franklin</strong> (sans-serif) fonts. The template is fully self-contained with inline CSS and uses the project's signature green accent (<code>#5EC990</code>).
+  </p>
+
+  <h4>Template Variables</h4>
+  <table>
+    <thead><tr><th>Variable</th><th>Source</th><th>Usage</th></tr></thead>
+    <tbody>
+      <tr><td><code>from_name</code></td><td>Environment</td><td>Invoice header, brand name</td></tr>
+      <tr><td><code>from_address</code></td><td>Environment</td><td>"From" address block</td></tr>
+      <tr><td><code>bill_to_name</code></td><td>Client data</td><td>"Bill To" name</td></tr>
+      <tr><td><code>bill_to_address</code></td><td>Client data</td><td>"Bill To" address (supports HTML <code>&lt;br&gt;</code>)</td></tr>
+      <tr><td><code>date</code></td><td>Generated</td><td>Invoice date (e.g. "7 March 2026")</td></tr>
+      <tr><td><code>invoice_number</code></td><td>Generated</td><td>Sequential <code>INV-YYYY-NNN</code> (e.g. <code>INV-2026-001</code>); year-count derived from <code>invoices.json</code></td></tr>
+      <tr><td><code>items</code></td><td>User input</td><td>List of line items with description, qty, price, total</td></tr>
+      <tr><td><code>subtotal</code></td><td>Calculated</td><td>Sum of all line item totals</td></tr>
+      <tr><td><code>currency</code></td><td>Environment</td><td>Currency symbol (default: &pound;)</td></tr>
+      <tr><td><code>payment_*</code></td><td>Environment</td><td>Bank details for the payment section</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Layout Structure</h4>
+  <ul>
+    <li><strong>Header:</strong> Brand name + invoice number badge, separated by a gradient accent divider</li>
+    <li><strong>Meta Grid:</strong> Three-column layout -- From, Bill To, Date</li>
+    <li><strong>Items Table:</strong> CSS Grid-based line items with description, qty, unit price, total</li>
+    <li><strong>Totals:</strong> Right-aligned summary with subtotal, discount (0), tax (0%), and balance due</li>
+    <li><strong>Payment Details:</strong> Styled card with account name, number, and sort code</li>
+  </ul>
+
+  <!-- templates/email.html -->
+  <h3>templates/email.html -- Email Body Template</h3>
+
+  <p>
+    A clean, email-client-compatible HTML template. Uses a light theme (unlike the dark invoice PDF) for maximum email client compatibility. The layout is a simple container with header, body, and footer sections.
+  </p>
+
+  <p>
+    Key design decisions for email HTML: inline-safe CSS, no external stylesheets, no JavaScript, table-based layout in the details section, and a maximum width of 600px for reliable rendering across email clients.
+  </p>
+
+  <!-- clients.json -->
+  <h3>clients.json -- Client Data Store</h3>
+
+  <pre><code><span class="label">JSON</span>{
+  <span class="st">"holy-cross"</span>: {
+    <span class="st">"name"</span>: <span class="st">"Collise"</span>,
+    <span class="st">"address"</span>: <span class="st">"Holy Cross Catholic Church&lt;br&gt;Parsons Green&lt;br&gt;..."</span>,
+    <span class="st">"email"</span>: <span class="st">"client@example.com"</span>,
+    <span class="st">"cc"</span>: []
+  },
+  <span class="st">"st-johns-kingston"</span>: {
+    <span class="st">"name"</span>: <span class="st">"Monika Sosnowska"</span>,
+    <span class="st">"address"</span>: <span class="st">"St John the Evangelist&lt;br&gt;Grove Lane&lt;br&gt;..."</span>,
+    <span class="st">"email"</span>: <span class="st">"client@example.com"</span>,
+    <span class="st">"cc"</span>: [<span class="st">"cc@example.com"</span>]
+  }
+}</code></pre>
+
+  <p>
+    The schema uses a human-readable slug key (e.g., <code>holy-cross</code>) as the primary identifier. Addresses contain <code>&lt;br&gt;</code> tags for multi-line rendering in the HTML template. The <code>cc</code> field is always an array, even when empty, ensuring consistent processing.
+  </p>
+
+  <!-- .env.example -->
+  <h3>.env.example -- Environment Configuration Template</h3>
+
+  <p>
+    Documents all required environment variables across four categories:
+  </p>
+
+  <table>
+    <thead><tr><th>Category</th><th>Variables</th></tr></thead>
+    <tbody>
+      <tr><td>Bot Authentication</td><td><code>TELEGRAM_BOT_TOKEN</code></td></tr>
+      <tr><td>Sender Identity</td><td><code>FROM_NAME</code>, <code>FROM_ADDRESS</code>, <code>FROM_EMAIL</code></td></tr>
+      <tr><td>Payment Details</td><td><code>PAYMENT_ACCOUNT_NAME</code>, <code>PAYMENT_ACCOUNT_NUMBER</code>, <code>PAYMENT_SORT_CODE</code>, <code>PAYMENT_NOTE</code></td></tr>
+      <tr><td>Email (SMTP)</td><td><code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASSWORD</code></td></tr>
+      <tr><td>Formatting</td><td><code>CURRENCY</code></td></tr>
+    </tbody>
+  </table>
+
+  <!-- requirements.txt -->
+  <h3>requirements.txt -- Dependencies</h3>
+
+  <pre><code><span class="label">txt</span>python-telegram-bot>=22.6
+python-dotenv>=1.2.2
+Jinja2>=3.1.6
+playwright>=1.49.0
+anthropic>=0.42.0</code></pre>
+
+  <p>
+    Uses minimum version specifiers (<code>&gt;=</code>) for flexibility while ensuring compatibility. The <code>anthropic</code> dependency is included for the planned AI agent upgrade. After installing, <code>playwright install chromium</code> must be run to download the browser binary.
+  </p>
+</section>
+
+<!-- ============================== SECTION 4 ============================== -->
+<section id="se-practices">
+  <span class="section-number">04</span>
+  <h2>Software Engineering Best Practices Demonstrated</h2>
+  <div class="section-divider"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">1</div>
+      <div class="card-title">Separation of Concerns</div>
+    </div>
+    <p>Each module has a single, well-defined responsibility. <code>bot.py</code> handles only user interaction, <code>invoice_generator.py</code> handles only document creation, and <code>email_sender.py</code> handles only delivery. No module reaches into another's domain. The bot never constructs HTML; the invoice generator never sends messages.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">2</div>
+      <div class="card-title">Environment-Based Configuration</div>
+    </div>
+    <p>All secrets and environment-specific values (API tokens, SMTP credentials, payment details, currency) are loaded from <code>.env</code> via <code>python-dotenv</code>. The <code>.env</code> file is git-ignored, and <code>.env.example</code> serves as documentation. Every <code>os.getenv()</code> call provides a sensible default value.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">3</div>
+      <div class="card-title">Defensive Error Handling</div>
+    </div>
+    <p>Input validation occurs at each conversation step: quantity must be a positive integer, unit price must be a positive float. On validation failure, the bot re-prompts without crashing. Invoice generation and email sending are wrapped in try/except blocks that log errors and inform the user gracefully.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">4</div>
+      <div class="card-title">Clean Data Flow</div>
+    </div>
+    <p>The <code>generate_invoice()</code> function returns a metadata dictionary that serves as the contract between invoice generation and email sending. This dict contains everything the email sender needs (<code>pdf_path</code>, <code>client_name</code>, <code>client_email</code>, <code>invoice_number</code>, etc.), avoiding tight coupling between modules.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">5</div>
+      <div class="card-title">Resource Cleanup</div>
+    </div>
+    <p>Temporary HTML files used for PDF generation are deleted after use (<code>html_path.unlink()</code>). The Playwright browser is properly closed via <code>async with</code> context manager. File handles use <code>with open()</code> for automatic cleanup.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">6</div>
+      <div class="card-title">Idempotent Operations &amp; Graceful Degradation</div>
+    </div>
+    <p><code>OUTPUT_DIR.mkdir(exist_ok=True)</code> ensures the output directory exists without failing if it already does. <code>load_clients()</code> returns an empty dict if the clients file does not exist, allowing the bot to start fresh. Missing email addresses gracefully skip the email step rather than crashing.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">7</div>
+      <div class="card-title">Version Control Hygiene</div>
+    </div>
+    <p>The <code>.gitignore</code> excludes generated output, virtual environments, IDE settings, environment secrets, and bytecode caches. Only source code, templates, and configuration examples are tracked.</p>
+  </div>
+</section>
+
+<!-- ============================== SECTION 5 ============================== -->
+<section id="python-practices">
+  <span class="section-number">05</span>
+  <h2>Python Best Practices &amp; Idioms</h2>
+  <div class="section-divider"></div>
+
+  <h3>async/await Throughout</h3>
+  <p>
+    The entire bot is built on Python's native async/await pattern. Every Telegram handler is an <code>async def</code> function. The <code>generate_invoice()</code> function is async to support Playwright's async API. This enables non-blocking I/O: the bot can theoretically handle multiple users while waiting for PDF generation or network responses.
+  </p>
+
+  <h3>pathlib for File Operations</h3>
+  <pre><code><span class="label">Python</span><span class="param">TEMPLATES_DIR</span> = <span class="cls">Path</span>(<span class="fn">__file__</span>).parent / <span class="st">"templates"</span>
+<span class="param">pdf_path</span> = <span class="param">OUTPUT_DIR</span> / <span class="st">f"invoice-</span>{safe_key}<span class="st">-</span>{timestamp}<span class="st">.pdf"</span>
+html_path.<span class="fn">unlink</span>()</code></pre>
+  <p>
+    The project consistently uses <code>pathlib.Path</code> instead of <code>os.path</code> string manipulation. Path objects support the <code>/</code> operator for joining, <code>.resolve()</code> for absolute paths, <code>.exists()</code> for checks, <code>.unlink()</code> for deletion, and <code>.name</code> for filenames -- all more readable than their <code>os.path</code> equivalents.
+  </p>
+
+  <h3>Modern Type Hints</h3>
+  <pre><code><span class="label">Python</span><span class="kw">def</span> <span class="fn">load_clients</span>() -> <span class="cls">dict</span>: ...
+<span class="kw">def</span> <span class="fn">add_client</span>(key: <span class="cls">str</span>, name: <span class="cls">str</span>, address: <span class="cls">str</span>, email: <span class="cls">str</span>, cc: <span class="cls">list</span>[<span class="cls">str</span>] | <span class="cls">None</span> = <span class="cls">None</span>): ...
+<span class="kw">def</span> <span class="fn">send_invoice_email</span>(invoice_data: <span class="cls">dict</span>) -> <span class="cls">None</span>: ...</code></pre>
+  <p>
+    Python 3.10+ union syntax (<code>list[str] | None</code>) is used instead of <code>Optional[List[str]]</code>. Return types are annotated. This serves as inline documentation and enables IDE autocompletion and static analysis with tools like mypy.
+  </p>
+
+  <h3>f-strings for String Formatting</h3>
+  <p>
+    The codebase uses f-strings exclusively -- no <code>%</code> formatting or <code>.format()</code> calls. This includes complex expressions like <code>f"{currency}{price:.2f}"</code> for currency formatting, and multi-line f-strings for Markdown-formatted Telegram messages.
+  </p>
+
+  <h3>Context Managers</h3>
+  <pre><code><span class="label">Python</span><span class="kw">async with</span> <span class="fn">async_playwright</span>() <span class="kw">as</span> p:    <span class="cm"># Browser lifecycle</span>
+<span class="kw">with</span> <span class="fn">open</span>(pdf_path, <span class="st">"rb"</span>) <span class="kw">as</span> f:          <span class="cm"># File handle</span>
+<span class="kw">with</span> smtplib.<span class="cls">SMTP</span>(host, port) <span class="kw">as</span> server:  <span class="cm"># SMTP connection</span></code></pre>
+  <p>
+    All resources that require cleanup (browsers, files, SMTP connections) use context managers, guaranteeing proper teardown even if exceptions occur.
+  </p>
+
+  <h3>Guard Clauses &amp; Early Returns</h3>
+  <pre><code><span class="label">Python</span><span class="kw">if not</span> clients:
+    <span class="kw">await</span> update.message.<span class="fn">reply_text</span>(<span class="st">"No clients found."</span>)
+    <span class="kw">return</span> ConversationHandler.END</code></pre>
+  <p>
+    Functions use early returns for error conditions, keeping the happy path un-indented. The quantity and price validators return the same state on failure, creating a loop-until-valid pattern without explicit loops.
+  </p>
+
+  <h3>Dictionary Unpacking &amp; .get() Defaults</h3>
+  <pre><code><span class="label">Python</span>client.<span class="fn">get</span>(<span class="st">"email"</span>, <span class="st">""</span>)     <span class="cm"># Safe access with default</span>
+client.<span class="fn">get</span>(<span class="st">"cc"</span>, [])         <span class="cm"># Default to empty list</span>
+cc <span class="kw">or</span> []                    <span class="cm"># Falsy coalescing for None</span></code></pre>
+</section>
+
+<!-- ============================== SECTION 6 ============================== -->
+<section id="performance">
+  <span class="section-number">06</span>
+  <h2>Performance Optimizations</h2>
+  <div class="section-divider"></div>
+
+  <h3>Current Implementation</h3>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">P</div>
+      <div class="card-title">Playwright Browser Lifecycle</div>
+    </div>
+    <p>
+      Currently, each invoice generation launches a new Chromium instance (<code>async with async_playwright()</code>), navigates to the HTML file, prints to PDF, and closes the browser. While reliable, this is the most expensive operation in the pipeline -- browser startup takes 500ms-2s depending on the system.
+    </p>
+  </div>
+
+  <h3>Optimization Opportunities</h3>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">1</div>
+      <div class="card-title">Browser Instance Reuse</div>
+    </div>
+    <p>
+      A long-lived browser instance could be maintained as a module-level singleton or application context variable. Each invoice would create a new <strong>page</strong> (lightweight) rather than a new <strong>browser</strong> (heavyweight). This could reduce PDF generation time by 60-80% for subsequent invoices.
+    </p>
+    <pre><code><span class="label">Python</span><span class="cm"># Potential optimization pattern</span>
+<span class="param">_browser</span> = <span class="kw">None</span>
+
+<span class="kw">async def</span> <span class="fn">get_browser</span>():
+    <span class="kw">global</span> _browser
+    <span class="kw">if</span> _browser <span class="kw">is None</span>:
+        pw = <span class="kw">await</span> <span class="fn">async_playwright</span>().<span class="fn">start</span>()
+        _browser = <span class="kw">await</span> pw.chromium.<span class="fn">launch</span>()
+    <span class="kw">return</span> _browser</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">2</div>
+      <div class="card-title">Template Caching</div>
+    </div>
+    <p>
+      The Jinja2 <code>Environment</code> is recreated on every call to <code>generate_invoice()</code> and <code>send_invoice_email()</code>. By creating a module-level <code>Environment</code> instance, template parsing happens once and is cached automatically by Jinja2's built-in cache. For high-volume usage, <code>auto_reload=False</code> can be set.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">3</div>
+      <div class="card-title">In-Memory HTML Rendering</div>
+    </div>
+    <p>
+      Instead of writing the rendered HTML to a temporary file and loading it via <code>file://</code> URL, Playwright's <code>page.set_content(html)</code> can load HTML directly from a string, eliminating a disk write and read cycle.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">4</div>
+      <div class="card-title">SMTP Connection Pooling</div>
+    </div>
+    <p>
+      For batch invoicing scenarios, maintaining a persistent SMTP connection across multiple sends would avoid the TLS handshake overhead for each email. The current per-call connection pattern is fine for single invoices.
+    </p>
+  </div>
+</section>
+
+<!-- ============================== SECTION 7 ============================== -->
+<section id="product-dev">
+  <span class="section-number">07</span>
+  <h2>Product Development Lessons</h2>
+  <div class="section-divider"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">1</div>
+      <div class="card-title">MVP Thinking: Solve One Problem Well</div>
+    </div>
+    <p>
+      The bot does exactly three things: manage clients, generate invoices, and email them. There is no dashboard, no analytics, no recurring invoice scheduler. This focus allowed a single developer to build a complete, functional product. Features like multi-item invoices and tax calculations are deferred to future iterations -- they are not needed for the core use case of a freelancer sending single-service invoices.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">2</div>
+      <div class="card-title">Meet Users Where They Are</div>
+    </div>
+    <p>
+      By building on Telegram, the bot lives in a messaging app the user already has open. There is no separate app to install, no web portal to bookmark, no login flow to remember. The interface is the conversation itself -- typing and tapping buttons the user already knows how to do.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">3</div>
+      <div class="card-title">Confirmation Before Irreversible Actions</div>
+    </div>
+    <p>
+      Both generating an invoice and sending an email require explicit confirmation via inline keyboard buttons. The summary step before generation shows all entered data, giving the user a chance to cancel. This prevents accidental invoices from being generated or emailed -- a critical UX pattern for any financial tool.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">4</div>
+      <div class="card-title">Progressive Disclosure</div>
+    </div>
+    <p>
+      The email step only appears if the client has an email address on file. Clients without email simply skip that step. The CC field in client registration is optional via <code>/skip</code>. The user is never confronted with complexity they do not need.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">5</div>
+      <div class="card-title">Professional Output Quality</div>
+    </div>
+    <p>
+      The invoice PDF uses custom typography, a dark theme with green accents, proper grid layouts, and a payment details card. It looks like it came from a premium invoicing service, not a Telegram bot. First impressions with clients matter, and a well-designed invoice communicates professionalism.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">6</div>
+      <div class="card-title">Separation of Delivery and Presentation</div>
+    </div>
+    <p>
+      The invoice PDF (dark, elegant, high-fidelity) and the email body (light, simple, email-compatible) serve different purposes and are designed accordingly. The email body acts as a cover letter; the PDF is the formal document. This mirrors how professional invoicing works in the real world.
+    </p>
+  </div>
+</section>
+
+<!-- ============================== SECTION 8 ============================== -->
+<section id="glossary">
+  <span class="section-number">08</span>
+  <h2>Concepts Glossary</h2>
+  <div class="section-divider"></div>
+
+  <div class="glossary-grid">
+    <div class="glossary-item">
+      <div class="glossary-term">ConversationHandler</div>
+      <div class="glossary-def">A handler from <code>python-telegram-bot</code> that manages multi-step conversations as a finite state machine. It routes incoming messages to different handler functions based on the current conversation state, with defined entry points, state transitions, and fallback handlers.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">State Machine (FSM)</div>
+      <div class="glossary-def">A computational model where a system can be in exactly one of a finite number of states at any time. Transitions between states are triggered by inputs (messages or button taps). The <code>ConversationHandler</code> is a direct implementation of this pattern.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">Jinja2</div>
+      <div class="glossary-def">A Python template engine that renders dynamic content into HTML (or any text format). Uses <code>{{ variable }}</code> for interpolation and <code>{% for %}</code> / <code>{% if %}</code> for logic. Supports template inheritance, filters (like <code>"%.2f"|format()</code>), and auto-escaping.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">Playwright</div>
+      <div class="glossary-def">A browser automation library by Microsoft that can control Chromium, Firefox, and WebKit. In this project, it launches a headless (no GUI) Chromium instance to render HTML pages and export them as pixel-perfect PDF files using the browser's built-in print engine.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">SMTP</div>
+      <div class="glossary-def">Simple Mail Transfer Protocol -- the standard protocol for sending email across the internet. Python's <code>smtplib</code> provides a client implementation. STARTTLS upgrades a plain connection to encrypted TLS. Gmail requires App Passwords for SMTP access.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">MIME (Multipart Email)</div>
+      <div class="glossary-def">Multipurpose Internet Mail Extensions -- a standard for encoding email messages with multiple parts (text, HTML, attachments). <code>MIMEMultipart</code> acts as a container; <code>MIMEText</code> holds the HTML body; <code>MIMEApplication</code> holds binary attachments like PDFs.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">CallbackQuery</div>
+      <div class="glossary-def">A Telegram concept: when a user taps an inline keyboard button, Telegram sends a <code>CallbackQuery</code> instead of a regular message. The query carries a <code>data</code> string (set when creating the button) that identifies which button was pressed.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">InlineKeyboardMarkup</div>
+      <div class="glossary-def">A Telegram message attachment that displays buttons directly beneath a message. Each button has a label (shown to the user) and a <code>callback_data</code> string (sent to the bot when tapped). Used for client selection and yes/no confirmations.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">python-dotenv</div>
+      <div class="glossary-def">A library that reads key-value pairs from a <code>.env</code> file and sets them as environment variables. Calling <code>load_dotenv()</code> at startup makes all values available via <code>os.getenv()</code>. This separates configuration from code per the 12-factor app methodology.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">pathlib.Path</div>
+      <div class="glossary-def">Python's object-oriented filesystem path library (stdlib). Replaces string-based <code>os.path</code> operations with method calls and operators. <code>Path("a") / "b"</code> joins paths; <code>.resolve()</code> returns absolute paths; <code>.exists()</code>, <code>.unlink()</code>, <code>.mkdir()</code> handle filesystem operations.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">UUID4</div>
+      <div class="glossary-def">A universally unique identifier generated from random numbers (version 4). Produces a 128-bit value with ~5.3 x 10^36 possible values, making collisions practically impossible. Used in Phase 1 for invoice number generation; replaced in Phase 2 by sequential <code>INV-YYYY-NNN</code> numbers derived from counting existing invoices.</div>
+    </div>
+
+    <div class="glossary-item">
+      <div class="glossary-term">Long Polling</div>
+      <div class="glossary-def">A technique where the bot repeatedly asks the Telegram API "any new messages?" and the server holds the connection open until there are. <code>app.run_polling()</code> implements this pattern. Simpler than webhooks but adds slight latency.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== SECTION 9 ============================== -->
+<section id="roadmap">
+  <span class="section-number">09</span>
+  <h2>Future Features &amp; Growth Roadmap</h2>
+  <div class="section-divider"></div>
+
+  <div class="roadmap-phase roadmap-phase--done">
+    <div class="roadmap-dot"></div>
+    <div class="roadmap-title">Phase 1: AI Agent Replacement <span class="shipped-badge">Shipped</span></div>
+    <ul class="roadmap-items">
+      <li>Replace rigid <code>ConversationHandler</code> state machine with an LLM-powered agent (Anthropic Claude)</li>
+      <li>Natural language invoice creation: "Send an invoice to Holy Cross for 4 hours of piano lessons at 35 pounds each"</li>
+      <li>Fuzzy client matching: "invoice for st johns" resolves to "st-johns-kingston"</li>
+      <li>Conversational error recovery instead of rigid validation loops</li>
+      <li>Context-aware follow-ups: "same as last time but for 6 hours"</li>
+    </ul>
+  </div>
+
+  <div class="roadmap-phase roadmap-phase--done">
+    <div class="roadmap-dot"></div>
+    <div class="roadmap-title">Phase 2: Multi-Item Invoices <span class="shipped-badge">Shipped</span></div>
+    <ul class="roadmap-items">
+      <li>Support multiple line items per invoice — <code>generate_invoice</code> accepts an <code>items</code> array</li>
+      <li>Agent asks if user wants to add more items before confirming generation</li>
+      <li>Subtotal calculation across all line items</li>
+      <li class="not-done">Item templates for frequently billed services</li>
+    </ul>
+  </div>
+
+  <div class="roadmap-phase roadmap-phase--done">
+    <div class="roadmap-dot"></div>
+    <div class="roadmap-title">Phase 3: Invoice Management <span class="shipped-badge">Partial</span></div>
+    <ul class="roadmap-items">
+      <li>Invoice history via <code>list_invoices</code> / <code>get_invoice</code>; history persisted in <code>invoices.json</code> (keyed by <code>INV-YYYY-NNN</code>)</li>
+      <li>Duplicate and re-send existing invoices via <code>duplicate_invoice</code> / <code>resend_invoice</code></li>
+      <li>Full client CRUD: <code>add_client</code>, <code>edit_client</code>, <code>delete_client</code></li>
+      <li class="not-done">Payment status tracking (pending, paid, overdue)</li>
+      <li class="not-done">SQLite or PostgreSQL backend replacing flat JSON files</li>
+    </ul>
+  </div>
+
+  <div class="roadmap-phase">
+    <div class="roadmap-dot"></div>
+    <div class="roadmap-title">Phase 4: Recurring Invoices</div>
+    <ul class="roadmap-items">
+      <li>Schedule invoices (weekly, monthly, custom intervals)</li>
+      <li>Automatic generation and email delivery on schedule</li>
+      <li>Reminder notifications before auto-send</li>
+      <li>APScheduler or Celery Beat for task scheduling</li>
+    </ul>
+  </div>
+
+  <div class="roadmap-phase">
+    <div class="roadmap-dot"></div>
+    <div class="roadmap-title">Phase 5: Financial Intelligence</div>
+    <ul class="roadmap-items">
+      <li>Revenue dashboards and monthly summaries</li>
+      <li>Tax calculation support (VAT, sales tax)</li>
+      <li>Multi-currency support with exchange rates</li>
+      <li>Export to CSV/Excel for accountants</li>
+      <li>Integration with accounting software (Xero, QuickBooks)</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================== SECTION 10 ============================== -->
+<section id="takeaways">
+  <span class="section-number">10</span>
+  <h2>Key Takeaways for Career Growth</h2>
+  <div class="section-divider"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">1</div>
+      <div class="card-title">Building Real Systems, Not Just Scripts</div>
+    </div>
+    <p>
+      This project connects multiple technologies into a working product: a messaging API, a template engine, a browser automation tool, and an email protocol. Understanding how these pieces fit together -- and designing clean interfaces between them -- is the core skill of a software engineer, not just a programmer.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">2</div>
+      <div class="card-title">State Machine Thinking</div>
+    </div>
+    <p>
+      Modeling a conversation as a finite state machine is a transferable concept that appears across software engineering: UI navigation flows, network protocols, game logic, workflow engines, and authentication flows. Recognizing when a problem is a state machine -- and implementing it as one -- is a powerful design tool.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">3</div>
+      <div class="card-title">Async Programming Fluency</div>
+    </div>
+    <p>
+      Working with <code>async/await</code> across the entire stack (Telegram handlers, Playwright, file I/O) builds intuition for concurrent programming. Understanding when code is blocking vs. non-blocking, and how the event loop schedules coroutines, is essential for modern Python backend development.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">4</div>
+      <div class="card-title">Template-Driven Document Generation</div>
+    </div>
+    <p>
+      The pattern of "fill a template with data, render to a target format" appears everywhere: emails, reports, contracts, certificates, receipts. Mastering Jinja2 and understanding the HTML-to-PDF pipeline opens doors to automating any document workflow.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">5</div>
+      <div class="card-title">Infrastructure Awareness</div>
+    </div>
+    <p>
+      Managing environment variables, secrets, dependencies, and git-ignored files demonstrates operational maturity. Knowing that SMTP credentials should never be in source code, that <code>.env.example</code> documents required configuration, and that <code>requirements.txt</code> pins dependencies -- these are baseline expectations in professional environments.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">6</div>
+      <div class="card-title">From Rigid to Intelligent: The AI Evolution</div>
+    </div>
+    <p>
+      The progression from <code>ConversationHandler</code> (fixed states, exact inputs) to an AI agent (natural language, fuzzy matching, contextual understanding) mirrors the industry shift from rule-based systems to LLM-powered applications. Building the rigid version first provides deep appreciation for what the AI replaces -- and what it still depends on. The invoice generator and email sender remain unchanged; only the conversation layer evolves.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon">7</div>
+      <div class="card-title">Design Taste Matters</div>
+    </div>
+    <p>
+      The invoice template is not just functional -- it is aesthetically considered, with custom fonts, a coherent color palette, proper typographic hierarchy, and responsive breakpoints. Developers who care about design quality produce products that users trust and enjoy using. This is a differentiator in a career.
+    </p>
+  </div>
+
+  <div class="callout">
+    <p><strong>The Bigger Picture:</strong> This project demonstrates the ability to identify a real problem (invoicing is tedious), choose appropriate technologies, design a clean architecture, implement it with professional-grade code quality, and produce a polished output. These are the skills that compound over a career -- not any single framework or language.</p>
+  </div>
+</section>
+
+</div>
+</main>
+
+</body>
+</html>
